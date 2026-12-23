@@ -4,29 +4,22 @@
 .env.*.local
 .env.*
 !.env.example
-!bot/.env.example
 askpass.cmd
 *.pem
 *.key
 
-# 数据库文件与缓存
+# 数据库文件与缓存（仅放行唯一的脱敏主曲库 bot/music.db）
 *.db
-!/music.db
+!/bot/music.db
 *.sqlite
 *.sqlite3
 *.db-wal
 *.db-shm
 *.db-journal
-file_cache.json
-lyrics_bank_real.json
-
-.workbuddy-ai/
 
 # 日志与临时运行数据
 *.log
-bot.log
 .temp_audio/
-thumbnails/
 *.tmp
 
 # Python 缓存与虚拟环境
@@ -50,59 +43,41 @@ venv/
 *.tar.gz
 *.rar
 
-# 测试与临时运行脚本
+# 测试与临时脚本
 test_*.py
 scratch/
-test_audio/
 patch_*.py
 inspect_*.py
 benchmark_*.py
-
-# 本地历史重写备份目录
-.git_backup_before_history_rewrite/
+*.bak
 
 # 编辑器与操作系统缓存
 .vscode/
 .idea/
+.workbuddy-ai/
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# 临时脚本与图片
-*.bat
-!双击打开黑胶播放器.bat
+# 临时图片资产（仅保留机器人欢迎横幅）
 *.jpg
-!bot/assets/*.jpg
-!webapp/covers/*.jpg
-!webapp/covers/*.jpeg
 *.png
-!webapp/covers/*.png
+!bot/assets/*.jpg
 
 # Telethon 客户端凭据与会话
 *.session
 *.session-journal
-video_upload_cache.json
-*.bak
 
-# 私人局域网自动化部署脚本与精简目录
+# 私人局域网自动化部署与备份脚本
 deploy_r2s.py
 deploy_to_r2s*.py
-replace_r2s*.py
-check_status.py
-run_r2s.sh
 *r2s*
-
-# 入群验证题库与答案（包含私有常识题，禁止上传 GitHub）：
-*quiz_bank.json
-!*quiz_bank.json.example
-
-# 历史对话大日志与凭据归档目录（防止向 GitHub 泄露 Token）
-docs/conversations/
-docs/
-
-# 部署与自动化脚本
 scripts/backup_to_nas.sh
 *.sh
+
+# 入群验证题库与答案（包含私有常识题，仅放行模板）
+*quiz_bank.json
+!*quiz_bank.json.example
 
 # AI 专属上下文与本地复盘文档
 *全景开发总结*.md
@@ -110,3 +85,4 @@ scripts/backup_to_nas.sh
 PROJECT_AI_*.md
 *总结*.md
 *大典*.md
+docs/

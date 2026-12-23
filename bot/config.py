@@ -16,12 +16,12 @@ else:
     CHANNEL_ID = _raw_channel_id
 
 _db_env = os.getenv("DB_PATH", "music.db")
-# 权威数据库路径解析：若显式指定绝对路径则直接使用；否则优先定位项目根目录 music.db，兜底 bot/music.db
+# 权威数据库路径解析：若显式指定绝对路径则使用；否则优先同级目录 (适配软路由与 bot/music.db)，兜底父目录
 if os.path.isabs(_db_env) and Path(_db_env).exists():
     DB_PATH = str(Path(_db_env))
-elif (BASE_DIR.parent / _db_env).exists():
-    DB_PATH = str(BASE_DIR.parent / _db_env)
 elif (BASE_DIR / _db_env).exists():
     DB_PATH = str(BASE_DIR / _db_env)
+elif (BASE_DIR.parent / _db_env).exists():
+    DB_PATH = str(BASE_DIR.parent / _db_env)
 else:
-    DB_PATH = str(BASE_DIR.parent / "music.db")
+    DB_PATH = str(BASE_DIR / "music.db")

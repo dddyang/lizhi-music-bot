@@ -1,8 +1,16 @@
 import sys
-sys.stdout.reconfigure(encoding='utf-8')
+from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+BOT_DIR = Path(__file__).resolve().parent.parent / "bot"
+sys.path.insert(0, str(BOT_DIR))
+
+from config import DB_PATH
 from database import MusicDatabase
 
-db = MusicDatabase('music.db')
+db = MusicDatabase(DB_PATH)
 stats = db.get_stats()
 print(f"📊 数据库统计: {stats['songs']} 首歌曲, {stats['albums']} 张专辑")
 

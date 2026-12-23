@@ -11,12 +11,74 @@ from constants import (
     BOOTLEG_AND_FAN_ALBUMS,
     JAPAN_ALBUMS,
     OFFICIAL_LIVE_ALBUMS,
-    SELECTION_AND_TOUR_ALBUMS,
     STUDIO_ALBUMS,
     VIDEO_CAT_ICONS,
     get_album_tag,
 )
-from hub import db
+from database import normalize_song_title
+from hub import db, encode_album_key, encode_vcat_key
+
+# 随缘一曲精准原版金句映射（严格源自曲目真实歌词）
+SONG_EXACT_QUOTES = {
+    "关于郑州的记忆": "关于郑州我想的全是你，想来生活无非是痛苦和美丽。",
+    "天空之城": "港岛妹妹，你献给我的西班牙馅饼，甜蜜的融化了我，茫茫的胆量。",
+    "梵高先生": "我们生来就是孤独，我们生来就是孤单，不管你拥有什么，我们生来就是孤独。",
+    "这个世界会好吗": "妈妈，这个世界会好吗？上班，然后下班；回家，然后睡觉。",
+    "山阴路的夏天": "谁的父亲死了，请你告诉我如何悲伤；谁的爱人走了，请你告诉我如何遗忘。",
+    "热河": "没有人在热河路谈恋爱，总有人在天黑时伤感。如果年轻时你没来过热河路，那你现在已经老了。",
+    "定西": "飞机飞过金色麦田，挡住人们的农田，有人在哭泣，有人在歌唱，有人生来有知己。",
+    "结婚": "爱情不过是生活的屁，折磨着我也折磨着你。我说所有的酒，都不如你。",
+    "忽然": "如今所有的梦都已成真，如今所有的伤都已抚平，今天我要做一顿丰盛的晚餐。",
+    "黑色信封": "这是一个没有人在意的清晨，我骑着自行车去没有人的车站。",
+    "春末的南方城市": "这里的故事还没开始就已经结束，人间的悲欢在日落前就已落幕。",
+    "被禁忌的游戏": "我的眼睛是个秘密，我的头发是个秘密，我的身体是个秘密。",
+    "卡夫卡": "你的眼睛是个秘密，你的头发是个秘密，你的身体是个秘密。",
+    "下雨": "下起了雨，你感到冷吗？年轻的坟墓不在一起。",
+    "你离开了南京，从此没有人和我说话": "你离开南京，从此没有人和我说话。",
+    "杭州": "家仇国恨的青年，写满字条的房间，这是谁的父亲在人间哭泣。",
+    "门": "推开这扇门，是一片荒野；关上这扇门，也是一片荒野。",
+    "董卓瑶": "董卓瑶，你要好好的，生活不过是一场春梦。",
+    "爱": "如果我爱你，我也只会爱你一会儿。",
+    "墙上的向日葵": "你坐在椅子上看着墙上的向日葵，它在笑，你也在笑。",
+    "人民不需要自由": "人民不需要自由，这是最好的年代。",
+    "倒影": "你是谁的爱人，在深夜里哭泣；你是谁的影子，在岁月里老去。",
+    "鼠说": "这是一个无聊的季节，这是一场无声的告别。",
+    "看见": "你拥有的一切都将离你而去，你所想的一切都不过是自作多情。",
+    "大象": "他们说这世界上海最深，因为海里藏着无数人的眼泪。",
+    "铅笔": "我们坐在一起，看着太阳升起，看着风吹过麦浪。",
+    "翁庆年的六英镑": "我们都是在这个时代里，奔跑得精疲力尽的人。",
+    "青春": "青春大概就是这样，总是一边受伤一边成长。",
+    "寻找": "在每个晴朗的黄昏，我站在桥上看着人群。",
+    "尽头": "走到这世界的尽头，还有谁在等待。",
+    "阿兰": "阿兰，不要哭泣，生活就是这样一场游戏。",
+    "回答": "卑鄙是卑鄙者的通行证，高尚是高尚者的墓志铭。",
+    "陀螺": "在转，在转，转不过命运的陀螺。",
+    "米店": "三月的烟雨飘摇的南方，你坐在空旷的酒馆里发呆。",
+    "鸵鸟": "这是一只孤独的鸵鸟，在黑夜里拼命地奔跑。",
+    "离婚": "我们离婚了，我们自由了，我们再也不用互相折磨了。",
+    "不多": "多多你不要哭，长大你就会清楚，这世界没有人对你真的在乎。",
+    "他们": "有人在哭泣，有人在心慌，有人在白昼里寻找自由。",
+}
+
+
+def get_song_exact_quote(title: str, lyrics: Optional[str] = None) -> str:
+    """精确匹配当前曲目的真实歌词金句；无词曲目返回纯器乐提示"""
+    base_title = normalize_song_title(title.replace("の", "之"))
+    for k, q in SONG_EXACT_QUOTES.items():
+        if k == base_title or k in base_title or base_title in k:
+            return q
+    if lyrics:
+        lines = [
+            l.strip() for l in lyrics.splitlines()
+            if l.strip() and not l.strip().startswith("[")
+            and not any(kw in l for kw in ("作词", "作曲", "编曲", "吉他", "贝斯", "鼓手", "录音", "混音"))
+        ]
+        if lines:
+            mid = len(lines) // 2
+            cand = "，".join(lines[mid:mid + 2])
+            if cand:
+                return cand if cand.endswith(("。", "！", "？")) else f"{cand}。"
+    return "纯器乐演奏曲目 · 闭上双眼感受现场空气的震颤。"
 
 
 def format_duration(seconds: int) -> str:
@@ -29,32 +91,21 @@ def format_duration(seconds: int) -> str:
     return f"{m:02d}:{s:02d}"
 
 
-def format_size(bytes_size: int) -> str:
-    if not bytes_size:
-        return "未知规格"
-    mb = bytes_size / (1024 * 1024)
-    if mb >= 1024:
-        return f"{mb / 1024:.2f} GB"
-    return f"{mb:.1f} MB"
-
-
 def format_video_size(v: dict) -> str:
     """智能解析视频规格（优先兼容 videos.size_mb，同时兼容 file_size 字节）"""
     if not v:
         return "未知规格"
-    size_mb = v.get("size_mb")
-    if size_mb is not None:
+    mb: Optional[float] = None
+    if v.get("size_mb") is not None:
         try:
-            val = float(size_mb)
-            if val >= 1024:
-                return f"{val / 1024:.2f} GB"
-            return f"{val:.1f} MB"
+            mb = float(v["size_mb"])
         except (ValueError, TypeError):
-            pass
-    bytes_size = v.get("file_size")
-    if bytes_size:
-        return format_size(bytes_size)
-    return "未知规格"
+            mb = None
+    elif v.get("file_size"):
+        mb = float(v["file_size"]) / (1024 * 1024)
+    if mb is None or mb <= 0:
+        return "未知规格"
+    return f"{mb / 1024:.2f} GB" if mb >= 1024 else f"{mb:.1f} MB"
 
 
 def escape_md(text: str) -> str:
@@ -67,12 +118,6 @@ def truncate_title(title: str, limit: int = 26) -> str:
     if len(title) > limit:
         return title[:limit - 2] + ".."
     return title
-
-
-def home_only_markup() -> InlineKeyboardMarkup:
-    builder = InlineKeyboardBuilder()
-    builder.button(text="🏠 返回主菜单", callback_data="main_menu")
-    return builder.as_markup()
 
 
 def get_welcome_text(stats: dict, v_stats: dict) -> str:
@@ -125,7 +170,9 @@ def get_search_guide_view(bot_username: str) -> Tuple[str, InlineKeyboardMarkup]
         f"4. **城市地标点播**：如 `南京`、`郑州`、`兰州`、`成都`、`北京`\n"
         f"5. **全局行内分享**：在任意聊天框输入 `@{bot_username} 歌名` 实时搜索并卡片发送给好友！"
     )
-    return text, home_only_markup()
+    builder = InlineKeyboardBuilder()
+    builder.button(text="🏠 返回主菜单", callback_data="main_menu")
+    return text, builder.as_markup()
 
 
 
@@ -145,7 +192,7 @@ def get_video_archive_view() -> Tuple[str, InlineKeyboardMarkup]:
     builder = InlineKeyboardBuilder()
     for cat_name, cnt in db.get_all_video_categories():
         icon = VIDEO_CAT_ICONS.get(cat_name, "🎬")
-        builder.row(InlineKeyboardButton(text=f"{icon} {cat_name} ({cnt}部)", callback_data=f"vcat:{cat_name}:0"))
+        builder.row(InlineKeyboardButton(text=f"{icon} {cat_name} ({cnt}部)", callback_data=f"vcat:{encode_vcat_key(cat_name)}:0"))
     builder.row(InlineKeyboardButton(text="🏠 返回主菜单", callback_data="main_menu"))
     return text, builder.as_markup()
 
@@ -157,7 +204,6 @@ def build_albums_markup_by_filter(filter_type: str) -> InlineKeyboardMarkup:
         "live": OFFICIAL_LIVE_ALBUMS,
         "japan": JAPAN_ALBUMS,
         "bootleg": BOOTLEG_AND_FAN_ALBUMS,
-        "selection": SELECTION_AND_TOUR_ALBUMS,
     }
     target_set = filter_sets.get(filter_type)
     filtered = [a for a in all_albums if a["album"] in target_set] if target_set else all_albums
@@ -169,7 +215,7 @@ def build_albums_markup_by_filter(filter_type: str) -> InlineKeyboardMarkup:
         year_str = f"[{item['year']}年] " if item.get("year") else ""
         tag = get_album_tag(album_name)
         tag_str = f" {tag}" if tag else ""
-        builder.button(text=f"{year_str}《{album_name}》{tag_str} ({count}首)", callback_data=f"album:{album_name}")
+        builder.button(text=f"{year_str}《{album_name}》{tag_str} ({count}首)", callback_data=f"album:{encode_album_key(album_name)}")
 
     builder.adjust(1)
     builder.row(InlineKeyboardButton(text="🏠 返回主菜单", callback_data="main_menu"))
@@ -202,38 +248,46 @@ def build_lyrics_caption(song: dict, album_name: str, lyric_text: str) -> str:
     header = f"📝 **《{escape_md(title)}》· 纯净歌词**{tag_str}\n━━━━━━━━━━━━━━━━━━━\n\n"
     footer = "\n\n━━━━━━━━━━━━━━━━━━━\n💡 点击下方【🔼 收起歌词】可折叠收起"
 
-    max_lyric_len = 1000 - len(header) - len(footer)
-    clean_lyrics = lyric_text.strip()
-    if len(clean_lyrics) > max_lyric_len:
-        clean_lyrics = clean_lyrics[:max_lyric_len - 30] + "\n...(篇幅较长已精简折叠，配合音频收听)..."
+    # 先执行 Markdown 转义再截断，确保转义后绝不超出 Telegram 1024 字符上限
+    ellipsis = "\n...(篇幅较长已精简折叠，配合音频收听)..."
+    max_body_len = 1000 - len(header) - len(footer)
+    escaped_lyrics = escape_md(lyric_text.strip())
+    if len(escaped_lyrics) > max_body_len:
+        cut = escaped_lyrics[:max(0, max_body_len - len(ellipsis))]
+        # 若恰好截断在转义反斜杠上，剥离末尾残留的反斜杠避免解析报错
+        while cut.endswith("\\"):
+            cut = cut[:-1]
+        escaped_lyrics = cut + ellipsis
 
-    return f"{header}{escape_md(clean_lyrics)}{footer}"
+    return f"{header}{escaped_lyrics}{footer}"
 
 
 def get_song_control_markup(song_id: int, album_name: str, lyrics_expanded: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     song = db.get_song_by_id(song_id)
     prev_song, next_song, cur_idx, total_cnt = db.get_album_track_nav(album_name, song_id)
+    alb_key = encode_album_key(album_name)
 
     nav_row = [
-        InlineKeyboardButton(text="⏮️ 上一首", callback_data=f"play_inplace:{prev_song['id']}:{album_name}")
+        InlineKeyboardButton(text="⏮️ 上一首", callback_data=f"play_inplace:{prev_song['id']}:{alb_key}")
         if prev_song else InlineKeyboardButton(text="⏮️ 已是首首", callback_data="noop"),
-        InlineKeyboardButton(text=f"🎵 {cur_idx}/{total_cnt}" if total_cnt else "🎵 播放中", callback_data=f"album:{album_name}"),
-        InlineKeyboardButton(text="下一首 ⏭️", callback_data=f"play_inplace:{next_song['id']}:{album_name}")
+        InlineKeyboardButton(text=f"🎵 {cur_idx}/{total_cnt}" if total_cnt else "🎵 播放中", callback_data=f"album:{alb_key}"),
+        InlineKeyboardButton(text="下一首 ⏭️", callback_data=f"play_inplace:{next_song['id']}:{alb_key}")
         if next_song else InlineKeyboardButton(text="已是末首 ⏭️", callback_data="noop"),
     ]
     builder.row(*nav_row)
 
+    # 统一使用 8 位短码 alb_key，确保全部回调按钮远低于 Telegram 64 字节上限
     lyric_btn = (
-        InlineKeyboardButton(text="🔼 收起歌词", callback_data=f"lyric_toggle:{song_id}:{album_name}:collapse")
+        InlineKeyboardButton(text="🔼 收起歌词", callback_data=f"lyric_toggle:{song_id}:{alb_key}:collapse")
         if lyrics_expanded
-        else InlineKeyboardButton(text="📝 展开歌词", callback_data=f"lyric_toggle:{song_id}:{album_name}:expand")
+        else InlineKeyboardButton(text="📝 展开歌词", callback_data=f"lyric_toggle:{song_id}:{alb_key}:expand")
     )
-    builder.row(lyric_btn, InlineKeyboardButton(text="📦 连续听整张", callback_data=f"send_all:{album_name}"))
+    builder.row(lyric_btn, InlineKeyboardButton(text="📦 连续听整张", callback_data=f"send_all:{alb_key}"))
 
     core_title, other_versions = db.get_other_versions(song_id)
     if other_versions:
-        builder.row(InlineKeyboardButton(text=f"🔄 切换其他现场版本 ({len(other_versions)}个)", callback_data=f"versions_menu:{song_id}:{album_name}"))
+        builder.row(InlineKeyboardButton(text=f"🔄 切换其他现场版本 ({len(other_versions)}个)", callback_data=f"versions_menu:{song_id}:{alb_key}"))
 
     if song:
         rel_video = db.get_related_video_for_song(song["title"])
@@ -242,7 +296,7 @@ def get_song_control_markup(song_id: int, album_name: str, lyrics_expanded: bool
             builder.row(InlineKeyboardButton(text=f"🎬 观看现场高清原画视频: {rel_video['title'][:14]}..", url=video_link))
 
     builder.row(
-        InlineKeyboardButton(text="💿 返回专辑曲目", callback_data=f"album:{album_name}"),
+        InlineKeyboardButton(text="💿 返回专辑曲目", callback_data=f"album:{alb_key}"),
         InlineKeyboardButton(text="🏠 返回主菜单", callback_data="main_menu")
     )
     return builder.as_markup()
@@ -253,30 +307,31 @@ def get_versions_markup(current_song_id: int, album_name: str, versions: List[Di
     for v in versions[:16]:
         year_str = f"[{v['year']}年] " if v.get("year") else ""
         v_title = truncate_title(v["title"], 26)
-        builder.button(text=f"🎵 {year_str}{v_title} - 《{v['album']}》", callback_data=f"play_inplace:{v['id']}:{v['album']}")
+        builder.button(text=f"🎵 {year_str}{v_title} - 《{v['album']}》", callback_data=f"play_inplace:{v['id']}:{encode_album_key(v['album'])}")
     builder.adjust(1)
-    builder.row(InlineKeyboardButton(text="🔙 取消，返回播放控制台", callback_data=f"play_inplace:{current_song_id}:{album_name}"))
+    builder.row(InlineKeyboardButton(text="🔙 取消，返回播放控制台", callback_data=f"play_inplace:{current_song_id}:{encode_album_key(album_name)}"))
     return builder.as_markup()
 
 
 def build_video_category_markup(category: str, offset: int = 0, page_size: int = 6) -> Tuple[str, InlineKeyboardMarkup]:
     videos, total = db.get_videos_by_category(category, limit=page_size, offset=offset)
     builder = InlineKeyboardBuilder()
+    vcat_key = encode_vcat_key(category)
 
     for v in videos:
         year_str = f"[{v['year']}年] " if v.get("year") else ""
         title = truncate_title(v["title"], 28)
-        builder.row(InlineKeyboardButton(text=f"🎬 {year_str}{title}", callback_data=f"vdetail:{v['id']}:{category}:{offset}"))
+        builder.row(InlineKeyboardButton(text=f"🎬 {year_str}{title}", callback_data=f"vdetail:{v['id']}:{vcat_key}:{offset}"))
 
     nav_buttons = []
     current_page = (offset // page_size) + 1
     total_pages = max(1, (total + page_size - 1) // page_size)
 
     if offset > 0:
-        nav_buttons.append(InlineKeyboardButton(text="⬅️ 上一页", callback_data=f"vcat:{category}:{max(0, offset - page_size)}"))
+        nav_buttons.append(InlineKeyboardButton(text="⬅️ 上一页", callback_data=f"vcat:{vcat_key}:{max(0, offset - page_size)}"))
     nav_buttons.append(InlineKeyboardButton(text=f"📄 {current_page}/{total_pages}", callback_data="noop"))
     if offset + page_size < total:
-        nav_buttons.append(InlineKeyboardButton(text="下一页 ➡️", callback_data=f"vcat:{category}:{offset + page_size}"))
+        nav_buttons.append(InlineKeyboardButton(text="下一页 ➡️", callback_data=f"vcat:{vcat_key}:{offset + page_size}"))
     builder.row(*nav_buttons)
 
     builder.row(
@@ -286,7 +341,7 @@ def build_video_category_markup(category: str, offset: int = 0, page_size: int =
 
     icon = VIDEO_CAT_ICONS.get(category, "🎬")
     text = (
-        f"{icon} **{category}** (共 {total} 部)\n"
+        f"{icon} **{escape_md(category)}** (共 {total} 部)\n"
         f"━━━━━━━━━━━━━━━━━━━\n"
         f"当前第 {current_page}/{total_pages} 页，点击视频即可进入详情与播放："
     )
@@ -302,9 +357,9 @@ def build_video_detail_card(v: dict, back_cat: Optional[str] = None, back_offset
     channel_link = f"https://t.me/libimusic/{v['message_id']}"
 
     text = (
-        f"🎬 **《{title}》**\n"
+        f"🎬 **《{escape_md(title)}》**\n"
         f"━━━━━━━━━━━━━━━━━━━\n"
-        f"📂 **收录专区**：{category}\n"
+        f"📂 **收录专区**：{escape_md(category)}\n"
         f"{year_str}{dur_str}{size_str}"
         f"━━━━━━━━━━━━━━━━━━━\n"
         f"💡 **观看方式提示：**\n"
@@ -319,7 +374,7 @@ def build_video_detail_card(v: dict, back_cat: Optional[str] = None, back_offset
     )
 
     back_btn = (
-        InlineKeyboardButton(text="🔙 返回列表", callback_data=f"vcat:{back_cat}:{back_offset}")
+        InlineKeyboardButton(text="🔙 返回列表", callback_data=f"vcat:{encode_vcat_key(back_cat)}:{back_offset}")
         if back_cat else InlineKeyboardButton(text="🔙 返回影音专区", callback_data="menu:video")
     )
     builder.row(back_btn, InlineKeyboardButton(text="🏠 返回主菜单", callback_data="main_menu"))

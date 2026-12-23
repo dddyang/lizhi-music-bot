@@ -59,13 +59,16 @@ async def start_bot() -> None:
     logger.info(f"🚀 模块化轻量版单消息点播机器人 @{bot_info.username} 已上线运行！")
     logger.info("=" * 60)
 
+    allowed_updates = dp.resolve_used_update_types()
+    if "chat_member" not in allowed_updates:
+        allowed_updates.append("chat_member")
+
     while True:
         try:
             # 显式允许 chat_member 状态更新，确保入群监听 100% 命中
-            allowed_updates = dp.resolve_used_update_types()
-            if "chat_member" not in allowed_updates:
-                allowed_updates.append("chat_member")
             await dp.start_polling(bot, allowed_updates=allowed_updates)
+            # 正常返回说明收到 SIGTERM/SIGINT 优雅退出信号，直接跳出循环不再重连
+            break
         except (KeyboardInterrupt, SystemExit):
             break
         except Exception as e:

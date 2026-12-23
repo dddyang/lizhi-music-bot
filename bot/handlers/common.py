@@ -3,14 +3,13 @@
 
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, FSInputFile, Message
+from aiogram.types import CallbackQuery, Message
 
-from hub import WELCOME_BANNER, db, render_hub, set_active_hub_mid
+from hub import db, render_hub, safe_answer, send_welcome_banner, set_active_hub_mid
 from ui.cards import (
     get_main_menu_markup,
     get_search_guide_view,
     get_welcome_text,
-    home_only_markup,
 )
 
 router = Router(name="common")
@@ -18,25 +17,11 @@ router.message.filter(F.chat.type == "private")
 
 
 @router.message(Command("start", "menu"))
-async def cmd_start(message: Message):
+async def cmd_start(message: Message, bot: Bot):
     user_id = message.from_user.id
     text = get_welcome_text(db.get_stats(), db.get_video_stats())
     markup = get_main_menu_markup()
-
-    if WELCOME_BANNER.exists():
-        new_msg = await message.answer_photo(
-            photo=FSInputFile(WELCOME_BANNER),
-            caption=text,
-            reply_markup=markup,
-            parse_mode="Markdown"
-        )
-    else:
-        new_msg = await message.answer(
-            text=text,
-            reply_markup=markup,
-            parse_mode="Markdown",
-            disable_web_page_preview=True
-        )
+    new_msg = await send_welcome_banner(bot, message.chat.id, text, markup)
     set_active_hub_mid(user_id, message.chat.id, new_msg.message_id)
 
 
@@ -62,4 +47,4 @@ async def cb_search_guide(query: CallbackQuery, bot: Bot):
 
 @router.callback_query(F.data == "noop")
 async def cb_noop(query: CallbackQuery):
-    await query.answer()
+    await safe_answer(query)

@@ -1,4 +1,4 @@
-# 李志全系音乐电报机器人 - 轻量级容器构建镜像
+# 李志全系音乐电报机器人 - 极简轻量化容器镜像
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -9,6 +9,6 @@ ENV PYTHONUNBUFFERED=1 \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 
-COPY . .
+COPY bot/ ./bot/
 
-CMD ["python", "bot/bot.py"]
+CMD ["python", "-u", "bot/bot.py"]

@@ -132,25 +132,34 @@
 
 ---
 
-## 🛠️ 项目轻量工程结构
+## 🛠️ 项目极简工程结构
 
 ```text
-├── music.db                   # 529 首曲目 + 74 部影音元数据 SQLite 数据库
-├── requirements.txt           # 核心依赖项 (aiogram 3.x, pypinyin 等)
-├── bot/                       # Telegram 配套点播与守门机器人系统源码
-│   ├── assets/                # 视觉素材与欢迎横幅
-│   ├── handlers/              # 模块化路由器 (音乐点播/原画影音/智能搜索/群组验证)
-│   │   ├── common.py          # /start 核心主控与搜索指南
-│   │   ├── music.py           # 专辑编年史、切歌控制台与多版本切换
-│   │   ├── video.py           # 74 部原画视频分类流式推流
-│   │   ├── verify.py          # 1701 讨论室乐迷常识入群验证守门员
-│   │   └── search_inline.py   # 全局拼音/歌名加权搜索与 Inline Query
-│   ├── ui/                    # 原生交互卡片与对称内联键盘工厂
-│   ├── bot.py                 # 异步主入口 (长轮询/自动重连/权限生命周期管理)
-│   ├── database.py            # SQLite 数据模型 (拼音索引/加权分词/版本关联)
-│   ├── lyrics_bank.py         # 经典歌词纯净核心库
-│   └── config.py              # 配置自适应探测
-└── README.md                  # 🌟 项目终极权威曲库文档
+├── bot/                       # Telegram 随身点播与守门机器人唯一核心源码
+│   ├── assets/                # 欢迎横幅图片 (welcome_banner.jpg)
+│   ├── handlers/              # 模块化路由器 (音乐点播/原画影音/智能搜索/入群验证)
+│   │   ├── __init__.py        # 统一路由优先级装配
+│   │   ├── common.py          # /start 主控面板与搜歌指南
+│   │   ├── music.py           # 专辑编年史、单消息切歌、展开歌词与版本切换
+│   │   ├── video.py           # 74 部原画视频分区分页与频道直推
+│   │   ├── verify.py          # 1701 讨论室入群常识答题守门员
+│   │   └── search_inline.py   # 拼音/歌词逆向搜歌、Inline Query 与频道自动同步
+│   ├── ui/                    # 原生交互卡片 Markdown 排版与对称内联键盘工厂
+│   ├── bot.py                 # 轻量异步主入口 (长轮询/自动重连/指令菜单装配)
+│   ├── config.py              # 环境变量与单库路径自适应解析
+│   ├── constants.py           # 35 张唱片分类与视频专区静态字典
+│   ├── database.py            # SQLite WAL 封装 (零常驻拼音索引 + 单一 DB 歌词合并引擎)
+│   ├── hub.py                 # 全局唯一单消息总控引擎与会话持久化
+│   ├── music.db               # 529 首无损曲目 + 74 部原画影音唯一 SQLite 数据库
+│   └── quiz_bank.json.example # 群组验证题库公开模板
+├── scripts/                   # 轻量曲库查询与校验工具
+│   ├── manage_db.py           # 曲库 CLI 统计、专辑与搜歌检索工具
+│   └── verify_all.py          # 曲库核心数据完整性校验
+├── .env.example               # 环境变量配置模板
+├── Dockerfile                 # 轻量 Python 3.11 容器镜像构建
+├── docker-compose.yml         # 一键容器编排启动配置
+├── requirements.txt           # 极简运行依赖 (aiogram 3.x, python-dotenv)
+└── README.md                  # 🌟 项目权威曲库与架构说明文档
 ```
 
 ---

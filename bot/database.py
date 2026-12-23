@@ -56,20 +56,6 @@ def get_pinyin_tokens(text: str) -> str:
         return text.lower()
 
 
-def get_text_pinyin_parts(text: str) -> Tuple[str, str]:
-    """按需延迟加载 pypinyin 返回全拼和首字母（向后兼容接口）"""
-    if not text:
-        return "", ""
-    try:
-        from pypinyin import lazy_pinyin, Style
-        full = "".join(lazy_pinyin(text)).lower()
-        first = "".join(lazy_pinyin(text, style=Style.FIRST_LETTER)).lower()
-        return full, first
-    except ImportError:
-        t = text.lower()
-        return t, t
-
-
 def normalize_song_title(title: str) -> str:
     """清洗并标准化歌名（剥离序号、Live标识、中英括号），便于模糊与跨语言查找"""
     if not title:
@@ -191,6 +177,14 @@ class MusicDatabase:
                     message_id INTEGER NOT NULL DEFAULT 0,
                     last_category TEXT,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            # 纯匿名热播计数表（仅记录曲目 ID 与次数，不存储任何用户隐私）
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS play_stats (
+                    song_id INTEGER PRIMARY KEY,
+                    play_count INTEGER NOT NULL DEFAULT 0,
+                    last_played_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
             conn.commit()
@@ -331,13 +325,13 @@ class MusicDatabase:
         pattern = f"%{q}%"
         with self._get_connection() as conn:
             cursor = conn.cursor()
+            # 全库仅 529 条曲目，不做提前 LIMIT 截断，保证全量命中均参与评分排序
             cursor.execute("""
                 SELECT * FROM songs
                 WHERE LOWER(title) LIKE ? 
                    OR LOWER(album) LIKE ? 
                    OR LOWER(pinyin) LIKE ?
                    OR LOWER(lyrics) LIKE ?
-                LIMIT 80
             """, (pattern, pattern, pattern, pattern))
             rows = [dict(row) for row in cursor.fetchall()]
 
@@ -431,16 +425,6 @@ class MusicDatabase:
             self._set_cached("song_stats", res)
             return res
 
-    def has_song(self, title: str, album: str) -> bool:
-        """检查某首歌曲是否已经上传并入库"""
-        with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT id FROM songs WHERE LOWER(title) = ? AND LOWER(album) = ?",
-                (title.strip().lower(), album.strip().lower())
-            )
-            return cursor.fetchone() is not None
-
     def get_random_song(self) -> Optional[Dict]:
         """高质量随机获取一首单曲（优先时长 > 80 秒）"""
         with self._get_connection() as conn:
@@ -513,17 +497,6 @@ class MusicDatabase:
             """, (category, limit, offset))
             return [dict(r) for r in cursor.fetchall()], total
 
-    def get_random_video(self, category: Optional[str] = None) -> Optional[Dict]:
-        """随机获取一部视频"""
-        with self._get_connection() as conn:
-            cursor = conn.cursor()
-            if category:
-                cursor.execute("SELECT * FROM videos WHERE category = ? ORDER BY RANDOM() LIMIT 1", (category,))
-            else:
-                cursor.execute("SELECT * FROM videos ORDER BY RANDOM() LIMIT 1")
-            row = cursor.fetchone()
-            return dict(row) if row else None
-
     def get_all_video_categories(self) -> List[Tuple[str, int]]:
         """获取所有视频分类及其数量（带缓存）"""
         cached = self._get_cached("video_cats")
@@ -569,29 +542,33 @@ class MusicDatabase:
         return prev_song, next_song, idx + 1, total
 
     def get_other_versions(self, song_id: int) -> Tuple[str, List[Dict]]:
-        """获取同名歌曲在其他专辑中的现场与录音室版本"""
+        """获取同名歌曲在其他专辑中的现场与录音室版本（避免单字歌名如《爱》误匹配无关曲目）"""
         song = self.get_song_by_id(song_id)
         if not song:
             return "", []
 
         raw_title = song["title"]
-        core_keywords = [
+        # 先优先匹配长核心关键词（按字数降序），再兜底规范化主歌名
+        long_keywords = sorted([
             "被禁忌的游戏", "梵高先生", "董卓瑶", "黑色信封", "卡夫卡", "阿兰",
-            "这个世界会好吗", "海的女儿", "妈妈", "翁庆年的六角飞碟", "我们不能失去信仰",
-            "我爱南京", "天空之城", "倒影", "关于郑州的记忆", "再见", "家乡", "米店",
-            "你好，郑州", "定西", "墙上的向日葵", "铅笔", "尽头",
-            "山阴路的夏天", "下雨", "寻找", "爱", "莫须有", "热河", "杭州",
-            "1701", "大象", "回答", "门", "方式", "看见", "动静",
-            "在每一条伤心的应天大街上", "应天大街", "一胀一落",
-            "和你在一起", "工体东路没有人", "二零零九年十月十六日事件", "我们也爱南京",
-            "洗心革面", "不多", "兰州", "金城兰州", "最后一枪", "苍井空", "婚誓"
-        ]
-        core_title = next((kw for kw in core_keywords if kw in raw_title), "")
-        if not core_title:
-            t = re.sub(r'^\d+[\.、\s]*', '', raw_title)
-            t = re.sub(r'[\(（\[【][^\)）\]】]+[\)）\]】]', '', t)
-            t = re.sub(r'\s*(Live|unplugged|节选|现场|版).*$', '', t, flags=re.I)
-            core_title = t.strip() or raw_title.strip()
+            "这个世界会好吗", "海的女儿", "妈妈", "翁庆年的六角飞碟", "翁庆年的六英镑",
+            "我们不能失去信仰", "我爱南京", "我们也爱南京", "天空之城", "倒影",
+            "关于郑州的记忆", "再见", "家乡", "米店", "你好，郑州", "定西",
+            "墙上的向日葵", "铅笔", "尽头", "山阴路的夏天", "下雨", "寻找",
+            "莫须有", "热河", "杭州", "1701", "大象", "回答", "方式", "看见", "动静",
+            "在每一条伤心的应天大街上", "应天大街", "一胀一落", "和你在一起",
+            "工体东路没有人", "二零零九年十月十六日事件", "洗心革面", "不多",
+            "金城兰州", "兰州", "最后一枪", "苍井空", "婚誓", "他们", "广场"
+        ], key=len, reverse=True)
+
+        norm_title = normalize_song_title(raw_title)
+        if len(norm_title) <= 2:
+            # 诸如《爱》《门》《她》等极短歌名，直接使用精确规范化主名
+            core_title = norm_title or raw_title.strip()
+        else:
+            core_title = next((kw for kw in long_keywords if kw in raw_title or kw in norm_title), "")
+            if not core_title:
+                core_title = norm_title or raw_title.strip()
 
         with self._get_connection() as conn:
             cursor = conn.cursor()
@@ -600,27 +577,23 @@ class MusicDatabase:
                 WHERE (LOWER(title) LIKE ? OR LOWER(title) = ?) AND id != ?
                 ORDER BY year ASC, album ASC, id ASC
             """, (f"%{core_title.lower()}%", core_title.lower(), song_id))
-            return core_title, [dict(r) for r in cursor.fetchall()]
+            candidates = [dict(r) for r in cursor.fetchall()]
 
-    def get_songs_by_city(self, city_name: str) -> List[Dict]:
-        """按城市地标检索李志经典单曲"""
-        city_sql_map = {
-            "南京": "title LIKE '%南京%' OR album LIKE '%南京%' OR title LIKE '%天空之城%' OR title LIKE '%山阴路%' OR title LIKE '%热河%' OR title LIKE '%应天大街%'",
-            "郑州": "title LIKE '%郑州%' OR album LIKE '%郑州%'",
-            "兰州": "title LIKE '%兰州%' OR album LIKE '%兰州%'",
-            "成都": "title LIKE '%成都%' OR title LIKE '%江城子%'",
-            "杭州": "title LIKE '%杭州%' OR album LIKE '%杭州%'",
-            "北京": "title LIKE '%北京%' OR album LIKE '%工体%'",
-            "定西": "title LIKE '%定西%'",
-        }
-        with self._get_connection() as conn:
-            cursor = conn.cursor()
-            if city_name in city_sql_map:
-                cursor.execute(f"SELECT * FROM songs WHERE {city_sql_map[city_name]} ORDER BY year ASC, id ASC")
-            else:
-                pat = f"%{city_name}%"
-                cursor.execute("SELECT * FROM songs WHERE title LIKE ? OR album LIKE ? ORDER BY year ASC, id ASC", (pat, pat))
-            return [dict(r) for r in cursor.fetchall()]
+        # 对极短核心歌名（<=2字，如《爱》《门》）严格过滤，防止误召回《我们也爱南京》《爱拼才会赢》等无关曲目
+        if len(core_title) <= 2:
+            filtered = []
+            for cand in candidates:
+                c_title = cand["title"]
+                c_norm = normalize_song_title(c_title)
+                if c_norm == core_title:
+                    filtered.append(cand)
+                    continue
+                parts = re.split(r"[\+&/、]+", c_title)
+                if len(parts) > 1 and any(normalize_song_title(p) == core_title for p in parts):
+                    filtered.append(cand)
+            return core_title, filtered
+
+        return core_title, candidates
 
     def get_related_video_for_song(self, song_title: str) -> Optional[Dict]:
         """寻找与当前单曲密切对应的高清现场视频"""
@@ -689,6 +662,35 @@ class MusicDatabase:
                     updated_at = CURRENT_TIMESTAMP
             """, (user_id, last_category))
             conn.commit()
+
+    # ==================== 匿名热播统计（零用户隐私） ====================
+    def record_song_play(self, song_id: int) -> None:
+        """匿名累加单曲点播次数（异常静默忽略，绝不影响播放流程）"""
+        try:
+            with self._get_connection() as conn:
+                conn.execute("""
+                    INSERT INTO play_stats (song_id, play_count, last_played_at)
+                    VALUES (?, 1, CURRENT_TIMESTAMP)
+                    ON CONFLICT(song_id) DO UPDATE SET
+                        play_count = play_count + 1,
+                        last_played_at = CURRENT_TIMESTAMP
+                """, (song_id,))
+                conn.commit()
+        except Exception:
+            pass
+
+    def get_top_songs(self, limit: int = 10) -> List[Dict]:
+        """获取匿名热播单曲排行 Top N"""
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT s.id, s.title, s.album, s.year, p.play_count, p.last_played_at
+                FROM play_stats p
+                JOIN songs s ON s.id = p.song_id
+                ORDER BY p.play_count DESC, p.last_played_at DESC
+                LIMIT ?
+            """, (limit,))
+            return [dict(row) for row in cursor.fetchall()]
 
     # ==================== 音质与母带规格智能判定 ====================
     @staticmethod

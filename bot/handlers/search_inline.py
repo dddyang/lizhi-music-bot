@@ -117,7 +117,7 @@ async def handle_inline_query(inline_query: InlineQuery):
             InlineQueryResultCachedAudio(
                 id=f"aud_{s['id']}",
                 audio_file_id=s["file_id"],
-                caption=f"🎵 {s['title']} - 《{s['album']}》{year_str}{tag_str} `{quality_badge}` | 李志",
+                caption=f"🎵 {s['title']} - 《{s['album']}》{year_str}{tag_str} {quality_badge} | 李志",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
                     InlineKeyboardButton(text="🎸 开启李志随身点播站", url="https://t.me/libi_music_bot")
                 ]])
@@ -169,7 +169,7 @@ async def handle_search(message: Message, bot: Bot):
         prefix = "🎵"
         if s.get("lyric_snippet"):
             prefix = "📝 🎵"
-            lyric_hits_shown.append(f"• **《{s['title']}》**：_{s['lyric_snippet']}_")
+            lyric_hits_shown.append(f"• **《{escape_md(s['title'])}》**：_{escape_md(s['lyric_snippet'])}_")
 
         builder.row(
             InlineKeyboardButton(

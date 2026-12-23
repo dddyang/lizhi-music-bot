@@ -4,10 +4,9 @@ services:
     container_name: lizhi_music_bot
     restart: always
     env_file:
-      - path: ../.env
-        required: false
       - path: .env
         required: false
     volumes:
-      - ../music.db:/app/music.db
+      - ./bot/music.db:/app/bot/music.db
+      - ./bot/quiz_bank.json:/app/bot/quiz_bank.json:ro
     network_mode: "host"

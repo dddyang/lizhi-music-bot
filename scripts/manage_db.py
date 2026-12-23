@@ -5,11 +5,16 @@
   python manage_db.py albums              # 查看所有专辑及歌曲数
   python manage_db.py album "被禁忌的游戏" # 查看某专辑的歌曲
   python manage_db.py search "郑州"       # 测试搜索
+  python manage_db.py top                 # 查看匿名热播排行 Top 10
 """
 import sys
+from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
+
+# 确保导入 bot/ 目录下的统一模块
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bot"))
 
 from config import DB_PATH
 from database import MusicDatabase
@@ -63,6 +68,17 @@ def do_search(keyword: str):
     print("======================================\n")
 
 
+def show_top(limit: int = 10):
+    top = db.get_top_songs(limit=limit)
+    if not top:
+        print("暂无点播统计记录。")
+        return
+    print(f"\n🔥 === 匿名热播排行 Top {len(top)} ===")
+    for idx, r in enumerate(top, 1):
+        print(f" {idx:02d}. 《{r['title']}》 - 《{r['album']}》 | 点播 {r['play_count']} 次")
+    print("================================\n")
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(__doc__)
@@ -83,6 +99,8 @@ if __name__ == "__main__":
             print("请提供搜索关键词，例如: python manage_db.py search \"郑州\"")
         else:
             do_search(sys.argv[2])
+    elif cmd == "top":
+        show_top(10)
     else:
         print(f"未知命令: {cmd}")
         print(__doc__)

@@ -12,7 +12,6 @@ from aiogram.types import (
     CallbackQuery,
     ChatMemberUpdated,
     ChatPermissions,
-    InlineKeyboardButton,
     Message,
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -20,8 +19,19 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 import json
 from pathlib import Path
 
+from hub import safe_answer
+from ui.cards import escape_md
+
 logger = logging.getLogger("LiZhiMusicBot.Verify")
 router = Router(name="group_verify")
+
+
+def _format_user_mention(user) -> str:
+    """安全格式化入群用户提及，防止用户名含 _ 或昵称含特殊字符触发 Telegram Markdown 解析崩溃"""
+    if user.username:
+        return f"@{escape_md(user.username)}"
+    safe_name = escape_md(user.full_name.replace("[", "【").replace("]", "】")) or "新乐迷"
+    return f"[{safe_name}](tg://user?id={user.id})"
 
 # 动态加载题库：优先读取本地私有题库 quiz_bank.json，缺失时回退到公开模板
 QUIZ_FILE = Path(__file__).resolve().parent.parent / "quiz_bank.json"
@@ -109,9 +119,10 @@ async def handle_new_member(bot: Bot, chat_id: int, user):
     if user.is_bot:
         return
 
-    # 防重复触发（某些客户端同时发 chat_member 和 service message）
+    # 在首个 await 前立即写入内存占位锁，阻断 chat_member 与 service message 并发重入
     if user.id in PENDING_VERIFICATIONS:
         return
+    PENDING_VERIFICATIONS[user.id] = {"pending": True}
 
     # 1. 临时禁言
     try:
@@ -126,20 +137,18 @@ async def handle_new_member(bot: Bot, chat_id: int, user):
     random.shuffle(options)
     correct_opt = quiz["correct"]
 
-    # 3. 构造 4 个选项按钮 (两行两列)
+    # 3. 构造 4 个选项按钮 (两行两列)，回调仅携带数字下标避免中文选项超 64 字节上限
     builder = InlineKeyboardBuilder()
-    for opt in options:
-        # callback 格式：vfy:{user_id}:{opt}
-        # opt 可能有中文，限制在 30 字符内，符合 Telegram 64 字节限制
-        builder.button(text=opt, callback_data=f"vfy:{user.id}:{opt}")
+    for idx, opt in enumerate(options):
+        builder.button(text=opt, callback_data=f"vfy:{user.id}:{idx}")
     builder.adjust(2, 2)
 
     # 4. 发送验证题卡片
-    mention = f"@{user.username}" if user.username else f"[{user.full_name}](tg://user?id={user.id})"
+    mention = _format_user_mention(user)
     text = (
         f"👋 欢迎 {mention} 来到 **1701 讨论室**！\n\n"
         f"请在 **60 秒** 内回答以下乐迷常识题完成验证，答错或超时将自动移出群聊：\n\n"
-        f"❓ **{quiz['question']}**"
+        f"❓ **{escape_md(quiz['question'])}**"
     )
 
     try:
@@ -150,15 +159,17 @@ async def handle_new_member(bot: Bot, chat_id: int, user):
             parse_mode="Markdown"
         )
 
-        # 5. 挂入超时定时器
+        # 5. 挂入超时定时器并替换为完整记录
         task = asyncio.create_task(_timeout_worker(bot, chat_id, user.id, verify_msg.message_id))
         PENDING_VERIFICATIONS[user.id] = {
             "chat_id": chat_id,
             "msg_id": verify_msg.message_id,
+            "options": options,
             "correct_opt": correct_opt,
             "task": task
         }
     except Exception as e:
+        PENDING_VERIFICATIONS.pop(user.id, None)
         logger.error(f"❌ 发送入群验证卡片失败: {e}")
 
 
@@ -185,23 +196,29 @@ async def on_verify_callback(query: CallbackQuery, bot: Bot):
     # 数据格式：vfy:{target_user_id}:{chosen_opt}
     parts = query.data.split(":", 2)
     if len(parts) < 3:
-        await query.answer("无效请求", show_alert=True)
+        await safe_answer(query, "无效请求", show_alert=True)
         return
 
     target_user_id = int(parts[1])
-    chosen_opt = parts[2]
+    raw_choice = parts[2]
     clicker_user_id = query.from_user.id
 
     # 1. 身份防冒充与防误触
     if clicker_user_id != target_user_id:
-        await query.answer("这不是给你的验证题哦，请勿捣乱～", show_alert=True)
+        await safe_answer(query, "这不是给你的验证题哦，请勿捣乱～", show_alert=True)
         return
 
     # 2. 检查验证状态
     record = PENDING_VERIFICATIONS.get(target_user_id)
-    if not record:
-        await query.answer("验证已过期或已处理！", show_alert=True)
+    if not record or record.get("pending"):
+        await safe_answer(query, "验证已过期或已处理！", show_alert=True)
         return
+
+    opts = record.get("options", [])
+    if raw_choice.isdigit() and 0 <= int(raw_choice) < len(opts):
+        chosen_opt = opts[int(raw_choice)]
+    else:
+        chosen_opt = raw_choice
 
     chat_id = record["chat_id"]
     msg_id = record["msg_id"]
@@ -223,10 +240,10 @@ async def on_verify_callback(query: CallbackQuery, bot: Bot):
             logger.warning(f"解除禁言失败: {e}")
 
         # 弹窗提示
-        await query.answer("回答正确，验证通过！", show_alert=False)
+        await safe_answer(query, "回答正确，验证通过！", show_alert=False)
 
         # 优雅通过文案
-        mention = f"@{query.from_user.username}" if query.from_user.username else f"[{query.from_user.full_name}](tg://user?id={query.from_user.id})"
+        mention = _format_user_mention(query.from_user)
         pass_text = f"🎉 验证通过！欢迎 {mention} 加入 1701 讨论室，祝你听歌愉快～"
 
         try:
@@ -249,7 +266,7 @@ async def on_verify_callback(query: CallbackQuery, bot: Bot):
 
     else:
         # 答错处理
-        await query.answer("❌ 回答错误，验证未能通过！", show_alert=True)
+        await safe_answer(query, "❌ 回答错误，验证未能通过！", show_alert=True)
         logger.info(f"🚫 用户 {query.from_user.full_name} ({target_user_id}) 选错答案: {chosen_opt} (正解: {correct_opt})，正在移出...")
 
         try:

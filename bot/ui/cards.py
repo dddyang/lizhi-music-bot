@@ -140,6 +140,10 @@ def get_main_menu_markup() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.row(
         InlineKeyboardButton(text="🎲 随缘一曲 (盲盒)", callback_data="random:track"),
+        InlineKeyboardButton(text="⭐ 我的收藏", callback_data="fav:list")
+    )
+    builder.row(
+        InlineKeyboardButton(text="🎆 跨年全场精选", callback_data="special:newyear"),
         InlineKeyboardButton(text="🎬 74部原画影院", callback_data="menu:video")
     )
     builder.row(
@@ -156,6 +160,34 @@ def get_main_menu_markup() -> InlineKeyboardMarkup:
     )
     builder.row(InlineKeyboardButton(text="📻 1701 音乐馆频道 @libimusic", url="https://t.me/libimusic"))
     return builder.as_markup()
+
+
+def get_newyear_special_view() -> Tuple[str, InlineKeyboardMarkup]:
+    """历年跨年演唱会全场精选直达卡片（动态读取 videos 表）"""
+    videos, _ = db.get_videos_by_category("历年跨年与演唱会现场", limit=100, offset=0)
+    picked = [v for v in videos if "跨年" in v["title"] or "吉隆坡" in v["title"]]
+
+    builder = InlineKeyboardBuilder()
+    for v in picked:
+        url = f"https://t.me/libimusic/{v['message_id']}"
+        label = truncate_title(v["title"], 28)
+        builder.row(InlineKeyboardButton(text=f"🎆 {label}", url=url))
+
+    ny_album_key = encode_album_key("洗心革面 跨年音乐会")
+    builder.row(InlineKeyboardButton(text="🎧 洗心革面跨年音频 (39首)", callback_data=f"album:{ny_album_key}"))
+    builder.row(
+        InlineKeyboardButton(text="🎬 全部原画影院", callback_data="menu:video"),
+        InlineKeyboardButton(text="🏠 返回主菜单", callback_data="main_menu")
+    )
+
+    text = (
+        "🎆 **李志历年跨年全场精选 · 新年限定**\n"
+        "━━━━━━━━━━━━━━━━━━━\n"
+        "收录 2010 — 2019 历年跨年完整现场，附 2025 吉隆坡回归全场：\n"
+        "• 点击直达频道，调用 Telegram 原生播放器免下载超清秒播\n"
+        "• 也可点击下方一键进入《洗心革面 跨年音乐会》音频全本"
+    )
+    return text, builder.as_markup()
 
 
 def get_search_guide_view(bot_username: str) -> Tuple[str, InlineKeyboardMarkup]:
@@ -262,7 +294,12 @@ def build_lyrics_caption(song: dict, album_name: str, lyric_text: str) -> str:
     return f"{header}{escaped_lyrics}{footer}"
 
 
-def get_song_control_markup(song_id: int, album_name: str, lyrics_expanded: bool = False) -> InlineKeyboardMarkup:
+def get_song_control_markup(
+    song_id: int,
+    album_name: str,
+    lyrics_expanded: bool = False,
+    user_id: Optional[int] = None,
+) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     song = db.get_song_by_id(song_id)
     prev_song, next_song, cur_idx, total_cnt = db.get_album_track_nav(album_name, song_id)
@@ -283,7 +320,12 @@ def get_song_control_markup(song_id: int, album_name: str, lyrics_expanded: bool
         if lyrics_expanded
         else InlineKeyboardButton(text="📝 展开歌词", callback_data=f"lyric_toggle:{song_id}:{alb_key}:expand")
     )
-    builder.row(lyric_btn, InlineKeyboardButton(text="📦 连续听整张", callback_data=f"send_all:{alb_key}"))
+    is_fav = db.is_favorite(user_id, song_id) if user_id else False
+    fav_btn = InlineKeyboardButton(
+        text="🌟 已收藏" if is_fav else "⭐ 收藏",
+        callback_data=f"fav:t:{song_id}:{alb_key}:{1 if lyrics_expanded else 0}"
+    )
+    builder.row(lyric_btn, fav_btn, InlineKeyboardButton(text="📦 整张连播", callback_data=f"send_all:{alb_key}"))
 
     core_title, other_versions = db.get_other_versions(song_id)
     if other_versions:

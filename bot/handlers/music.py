@@ -45,9 +45,11 @@ from ui.cards import (
     build_song_caption,
     escape_md,
     format_duration,
+    get_newyear_special_view,
     get_song_control_markup,
     get_song_exact_quote,
     get_versions_markup,
+    truncate_title,
 )
 
 logger = logging.getLogger("LiZhiMusicBot.Music")
@@ -164,7 +166,7 @@ async def switch_song_inplace(bot: Bot, query: CallbackQuery, song: dict, album_
     song_id = song["id"]
     _, _, cur_idx, total_cnt = db.get_album_track_nav(album_name, song_id)
     caption = build_song_caption(song, album_name, cur_idx, total_cnt)
-    markup = get_song_control_markup(song_id, album_name, lyrics_expanded=False)
+    markup = get_song_control_markup(song_id, album_name, lyrics_expanded=False, user_id=user_id)
 
     q_msg = query.message if isinstance(query.message, Message) else None
     is_audio = getattr(q_msg, "audio", None) is not None
@@ -270,7 +272,7 @@ async def cb_lyric_toggle(query: CallbackQuery, bot: Bot):
             return
 
         caption = build_lyrics_caption(song, album_name, lyric_text)
-        markup = get_song_control_markup(song_id, album_name, lyrics_expanded=True)
+        markup = get_song_control_markup(song_id, album_name, lyrics_expanded=True, user_id=query.from_user.id)
         try:
             await query.message.edit_caption(caption=caption, reply_markup=markup, parse_mode="Markdown")
             await safe_answer(query, "📝 歌词已展开")
@@ -280,7 +282,7 @@ async def cb_lyric_toggle(query: CallbackQuery, bot: Bot):
     else:
         _, _, cur_idx, total_cnt = db.get_album_track_nav(album_name, song_id)
         caption = build_song_caption(song, album_name, cur_idx, total_cnt)
-        markup = get_song_control_markup(song_id, album_name, lyrics_expanded=False)
+        markup = get_song_control_markup(song_id, album_name, lyrics_expanded=False, user_id=query.from_user.id)
         try:
             await query.message.edit_caption(caption=caption, reply_markup=markup, parse_mode="Markdown")
             await safe_answer(query, "🔼 歌词已折叠收起")
@@ -378,3 +380,63 @@ async def cb_send_all(query: CallbackQuery, bot: Bot):
         text=f"🎉 **专辑《{safe_alb}》全部 {success_count}/{len(tracks)} 首歌曲已送达！**\n祝你聆听愉快 🎸",
         parse_mode="Markdown"
     )
+
+
+@router.callback_query(F.data.startswith("fav:t:"))
+async def cb_fav_toggle(query: CallbackQuery):
+    parts = query.data.split(":")
+    song_id = int(parts[2])
+    album_name = decode_album_key(parts[3]) if len(parts) > 3 else ""
+    expanded = (parts[4] == "1") if len(parts) > 4 else False
+
+    song = db.get_song_by_id(song_id)
+    if not song:
+        await safe_answer(query, "歌曲不存在", show_alert=True)
+        return
+    added = db.toggle_favorite(query.from_user.id, song_id)
+    markup = get_song_control_markup(song_id, album_name or song["album"], lyrics_expanded=expanded, user_id=query.from_user.id)
+    if isinstance(query.message, Message):
+        try:
+            await query.message.edit_reply_markup(reply_markup=markup)
+        except TelegramBadRequest:
+            pass
+    await safe_answer(query, f"🌟 已收藏《{song['title']}》" if added else f"已取消收藏《{song['title']}》")
+
+
+@router.callback_query(F.data == "fav:list")
+async def cb_fav_list(query: CallbackQuery, bot: Bot):
+    favs = db.get_user_favorites(query.from_user.id, limit=30)
+    builder = InlineKeyboardBuilder()
+    if not favs:
+        text = (
+            "⭐ **我的收藏歌单**\n"
+            "━━━━━━━━━━━━━━━━━━━\n"
+            "这里还是空的～\n"
+            "在任意歌曲播放控制板点击【⭐ 收藏】即可收入这里，方便深夜随时回听。"
+        )
+        builder.row(
+            InlineKeyboardButton(text="🎲 随缘一曲", callback_data="random:track"),
+            InlineKeyboardButton(text="🏠 返回主菜单", callback_data="main_menu")
+        )
+        await render_hub(bot, query.message.chat.id, query.from_user.id, text, builder.as_markup(), query=query)
+        return
+
+    for s in favs:
+        year_str = f"[{s['year']}年] " if s.get("year") else ""
+        builder.row(InlineKeyboardButton(
+            text=f"🎵 {year_str}{truncate_title(s['title'], 24)} - 《{truncate_title(s['album'], 10)}》",
+            callback_data=f"play:{s['id']}"
+        ))
+    builder.row(InlineKeyboardButton(text="🏠 返回主菜单", callback_data="main_menu"))
+    text = (
+        f"⭐ **我的收藏歌单 (共 {len(favs)} 首)**\n"
+        "━━━━━━━━━━━━━━━━━━━\n"
+        "💡 点击任意曲目即可即刻播放："
+    )
+    await render_hub(bot, query.message.chat.id, query.from_user.id, text, builder.as_markup(), query=query)
+
+
+@router.callback_query(F.data == "special:newyear")
+async def cb_newyear_special(query: CallbackQuery, bot: Bot):
+    text, markup = get_newyear_special_view()
+    await render_hub(bot, query.message.chat.id, query.from_user.id, text, markup, query=query)

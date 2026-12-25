@@ -187,6 +187,15 @@ class MusicDatabase:
                     last_played_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+            # 用户个人收藏歌单表
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS favorites (
+                    user_id INTEGER NOT NULL,
+                    song_id INTEGER NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (user_id, song_id)
+                )
+            """)
             conn.commit()
 
     def add_or_update_song(
@@ -690,6 +699,42 @@ class MusicDatabase:
                 ORDER BY p.play_count DESC, p.last_played_at DESC
                 LIMIT ?
             """, (limit,))
+            return [dict(row) for row in cursor.fetchall()]
+
+    # ==================== 个人收藏歌单 ====================
+    def is_favorite(self, user_id: int, song_id: int) -> bool:
+        with self._get_connection() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM favorites WHERE user_id = ? AND song_id = ?",
+                (user_id, song_id)
+            ).fetchone()
+            return row is not None
+
+    def toggle_favorite(self, user_id: int, song_id: int) -> bool:
+        """切换收藏状态，返回切换后是否已收藏"""
+        with self._get_connection() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM favorites WHERE user_id = ? AND song_id = ?",
+                (user_id, song_id)
+            ).fetchone()
+            if exists:
+                conn.execute("DELETE FROM favorites WHERE user_id = ? AND song_id = ?", (user_id, song_id))
+                conn.commit()
+                return False
+            conn.execute("INSERT INTO favorites (user_id, song_id) VALUES (?, ?)", (user_id, song_id))
+            conn.commit()
+            return True
+
+    def get_user_favorites(self, user_id: int, limit: int = 30) -> List[Dict]:
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT s.* FROM favorites f
+                JOIN songs s ON s.id = f.song_id
+                WHERE f.user_id = ?
+                ORDER BY f.created_at DESC
+                LIMIT ?
+            """, (user_id, limit))
             return [dict(row) for row in cursor.fetchall()]
 
     # ==================== 音质与母带规格智能判定 ====================

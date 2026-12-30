@@ -464,13 +464,23 @@
     ctx.textAlign = "left";
   }
 
-  document.getElementById("downloadCardBtn").addEventListener("click", () => {
+  function exportCard() {
     renderCard();
-    const a = document.createElement("a");
-    a.download = `lizhi-${(cardTitleInput.value || "lyric").replace(/[\\/:*?"<>|]/g, "_")}.png`;
-    a.href = canvas.toDataURL("image/png");
-    a.click();
-  });
+    const dataUrl = canvas.toDataURL("image/png");
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    if (isMobile && typeof openLightbox === "function") {
+      // 手机端（尤其 iOS Telegram 小程序）弹出生成好的 PNG，长按即可存相册
+      openLightbox([dataUrl], 0, "长按图片即可保存到相册 · 下滑关闭");
+    } else {
+      const a = document.createElement("a");
+      a.download = `lizhi-${(cardTitleInput.value || "lyric").replace(/[\\/:*?"<>|]/g, "_")}.png`;
+      a.href = dataUrl;
+      a.click();
+    }
+  }
+  document.getElementById("downloadCardBtn").addEventListener("click", exportCard);
+  const bottomExportBtn = document.getElementById("downloadCardBtnBottom");
+  if (bottomExportBtn) bottomExportBtn.addEventListener("click", exportCard);
 
   // 默认载入一首经典歌词
   const defaultSong = lyricSongs.find((s) => s.t.includes("梵高先生") && s.cat === "studio") || lyricSongs[0];
@@ -691,19 +701,21 @@
   let lbList = [];
   let lbIndex = 0;
 
-  function renderLightbox() {
+  function renderLightbox(customHint) {
     if (!lbList.length) return;
     const src = lbList[lbIndex];
+    const isDataUrl = typeof src === "string" && src.startsWith("data:");
     lbImg.src = src;
-    lbRaw.href = src;
-    lbCounter.textContent = lbList.length > 1 ? `${lbIndex + 1} / ${lbList.length}` : "点击空白处或 ✕ 关闭";
+    lbRaw.href = isDataUrl ? "#" : src;
+    lbRaw.style.display = isDataUrl ? "none" : "";
+    lbCounter.textContent = customHint || (lbList.length > 1 ? `${lbIndex + 1} / ${lbList.length}` : "下滑或点 ✕ 关闭");
     lbPrev.classList.toggle("hidden", lbList.length <= 1);
     lbNext.classList.toggle("hidden", lbList.length <= 1);
   }
-  function openLightbox(list, idx) {
+  function openLightbox(list, idx, customHint) {
     lbList = list;
     lbIndex = idx || 0;
-    renderLightbox();
+    renderLightbox(customHint);
     lightbox.classList.add("open");
   }
   function closeLightbox() {

@@ -28,7 +28,7 @@ body.dark {
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; overflow-x: hidden; max-width: 100%; }
 body {
   font-family: var(--font-sans);
   background: var(--bg);
@@ -47,7 +47,7 @@ mark {
   border-radius: 3px;
 }
 
-.wrap { max-width: 1060px; margin: 0 auto; padding: 0 18px 60px; }
+.wrap { max-width: 1060px; margin: 0 auto; padding: 0 14px 56px; overflow-x: hidden; }
 
 /* Header */
 .site-header {
@@ -61,7 +61,7 @@ mark {
 .header-inner {
   max-width: 1060px;
   margin: 0 auto;
-  padding: 10px 16px;
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -70,20 +70,21 @@ mark {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
 .brand {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   flex-wrap: wrap;
 }
 .brand-title {
   font-family: var(--font-serif);
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.5px;
   white-space: nowrap;
 }
 .brand-sub {
@@ -97,14 +98,15 @@ mark {
   justify-content: space-between;
   gap: 2px;
   width: 100%;
+  min-width: 0;
 }
 .tab-btn {
   border: 1px solid transparent;
   background: transparent;
-  padding: 5px 8px;
+  padding: 5px 6px;
   border-radius: 999px;
   cursor: pointer;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--ink-muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -368,15 +370,17 @@ mark {
 /* Lyric Card Generator */
 .card-lab {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: 14px;
+  min-width: 0;
+  max-width: 100%;
 }
 .field { margin-bottom: 12px; }
 .field label { display: block; font-size: 12px; color: var(--ink-muted); margin-bottom: 5px; }

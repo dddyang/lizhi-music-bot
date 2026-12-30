@@ -94,19 +94,17 @@ mark {
 .nav-tabs {
   display: flex;
   align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
+  justify-content: space-between;
+  gap: 2px;
+  width: 100%;
 }
-.nav-tabs::-webkit-scrollbar { display: none; }
 .tab-btn {
   border: 1px solid transparent;
   background: transparent;
-  padding: 5px 11px;
+  padding: 5px 8px;
   border-radius: 999px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ink-muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -685,7 +683,7 @@ body.dark .opt-btn.wrong { background: #3d1f1d; color: #f5aba4; border-color: #b
     display: contents;
   }
   .brand { order: 1; }
-  .nav-tabs { order: 2; overflow-x: visible; }
+  .nav-tabs { order: 2; width: auto; justify-content: flex-end; gap: 6px; }
   #themeToggle { order: 3; }
 }
 

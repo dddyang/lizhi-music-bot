@@ -464,19 +464,53 @@
     ctx.textAlign = "left";
   }
 
-  function exportCard() {
-    renderCard();
-    const dataUrl = canvas.toDataURL("image/png");
-    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-    if (isMobile && typeof openLightbox === "function") {
-      // 手机端（尤其 iOS Telegram 小程序）弹出生成好的 PNG，长按即可存相册
-      openLightbox([dataUrl], 0, "长按图片即可保存到相册 · 下滑关闭");
-    } else {
-      const a = document.createElement("a");
-      a.download = `lizhi-${(cardTitleInput.value || "lyric").replace(/[\\/:*?"<>|]/g, "_")}.png`;
-      a.href = dataUrl;
-      a.click();
+  let lastCardBlob = null;
+  let lastCardFilename = "lizhi-card.png";
+
+  function canvasToBlob(cvs) {
+    return new Promise((resolve) => cvs.toBlob(resolve, "image/png"));
+  }
+
+  async function shareOrDownloadBlob(blob, filename) {
+    const file = new File([blob], filename, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        return true;
+      } catch (err) {
+        if (err && err.name === "AbortError") return true;
+      }
     }
+    return false;
+  }
+
+  async function exportCard() {
+    renderCard();
+    const filename = `lizhi-${(cardTitleInput.value || "lyric").replace(/[\\/:*?"<>|]/g, "_")}.png`;
+    lastCardFilename = filename;
+    const blob = await canvasToBlob(canvas);
+    if (!blob) return;
+    lastCardBlob = blob;
+
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    if (isMobile) {
+      // 优先弹出手机原生分享面板（iOS 可直接点「存储图像」存入相册）
+      const shared = await shareOrDownloadBlob(blob, filename);
+      if (shared) return;
+      // 兜底：使用 blob URL 展示在灯箱中，并提供再次触发或下载
+      const blobUrl = URL.createObjectURL(blob);
+      if (typeof openLightbox === "function") {
+        openLightbox([blobUrl], 0, "请长按图片保存，或截图保存 · 下滑关闭", blobUrl);
+      }
+      return;
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.download = filename;
+    a.href = url;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
   document.getElementById("downloadCardBtn").addEventListener("click", exportCard);
   const bottomExportBtn = document.getElementById("downloadCardBtnBottom");
@@ -701,21 +735,23 @@
   let lbList = [];
   let lbIndex = 0;
 
-  function renderLightbox(customHint) {
+  function renderLightbox(customHint, rawHref) {
     if (!lbList.length) return;
     const src = lbList[lbIndex];
-    const isDataUrl = typeof src === "string" && src.startsWith("data:");
+    const isInline = typeof src === "string" && (src.startsWith("data:") || src.startsWith("blob:"));
     lbImg.src = src;
-    lbRaw.href = isDataUrl ? "#" : src;
-    lbRaw.style.display = isDataUrl ? "none" : "";
+    lbRaw.href = rawHref || (isInline ? "#" : src);
+    lbRaw.download = isInline ? lastCardFilename : "";
+    lbRaw.textContent = isInline ? "保存 / 下载 PNG" : "查看原图 ↗";
+    lbRaw.style.display = (isInline && !rawHref) ? "none" : "";
     lbCounter.textContent = customHint || (lbList.length > 1 ? `${lbIndex + 1} / ${lbList.length}` : "下滑或点 ✕ 关闭");
     lbPrev.classList.toggle("hidden", lbList.length <= 1);
     lbNext.classList.toggle("hidden", lbList.length <= 1);
   }
-  function openLightbox(list, idx, customHint) {
+  function openLightbox(list, idx, customHint, rawHref) {
     lbList = list;
     lbIndex = idx || 0;
-    renderLightbox(customHint);
+    renderLightbox(customHint, rawHref);
     lightbox.classList.add("open");
   }
   function closeLightbox() {
@@ -724,6 +760,10 @@
     lbImg.style.transition = "";
     lbImg.style.transform = "";
     lbImg.style.opacity = "";
+    if (lbImg.src && lbImg.src.startsWith("blob:")) {
+      const old = lbImg.src;
+      setTimeout(() => URL.revokeObjectURL(old), 300);
+    }
     lbImg.src = "";
   }
   if (updatesList && lightbox) {

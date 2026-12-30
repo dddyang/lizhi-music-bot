@@ -662,22 +662,73 @@
         updatesList.innerHTML = `<div class="empty">暂无已同步动态。<br/>配置可用的 RSSHub 源（GitHub Secret: <code>JIKE_RSS_URL</code>）后，定时任务会自动更新此处；也可先点击右上角前往即刻主页查看。</div>`;
         return;
       }
-      updatesList.innerHTML = items.map((it) => `
+      updatesList.innerHTML = items.map((it, itemIdx) => `
         <article class="update-card">
           <div class="update-head">
             <span>${escapeHtml(fmtBeijingTime(it.date))}</span>
             ${it.link ? `<a href="${escapeHtml(it.link)}" target="_blank" rel="noopener" style="color:var(--accent);">查看原文 ↗</a>` : ""}
           </div>
           <div class="update-text">${escapeHtml(it.text || "")}</div>
-          ${Array.isArray(it.images) && it.images.length ? `<div class="update-imgs">${it.images.slice(0, 6).map((src) => `<a href="${escapeHtml(src)}" target="_blank" rel="noopener"><img src="${escapeHtml(src)}" alt="动态配图" loading="lazy" /></a>`).join("")}</div>` : ""}
+          ${Array.isArray(it.images) && it.images.length ? `<div class="update-imgs">${it.images.slice(0, 9).map((src, imgIdx) => `<img src="${escapeHtml(src)}" alt="动态配图" loading="lazy" data-lb-item="${itemIdx}" data-lb-idx="${imgIdx}" />`).join("")}</div>` : ""}
         </article>
       `).join("");
+      updatesList._items = items;
     } catch (err) {
       updatesMeta.textContent = "暂未读取到动态文件";
       updatesList.innerHTML = `<div class="empty">当前环境暂无法加载 <code>updates.json</code>，请部署到 Cloudflare Pages 或通过本地服务访问。</div>`;
     }
   }
   loadUpdates();
+
+  // --- 图片灯箱预览（小程序内直接放大查看，不跳外链弹窗） ---
+  const lightbox = document.getElementById("lightbox");
+  const lbImg = document.getElementById("lbImg");
+  const lbCounter = document.getElementById("lbCounter");
+  const lbRaw = document.getElementById("lbRaw");
+  const lbClose = document.getElementById("lbClose");
+  const lbPrev = document.getElementById("lbPrev");
+  const lbNext = document.getElementById("lbNext");
+  let lbList = [];
+  let lbIndex = 0;
+
+  function renderLightbox() {
+    if (!lbList.length) return;
+    const src = lbList[lbIndex];
+    lbImg.src = src;
+    lbRaw.href = src;
+    lbCounter.textContent = lbList.length > 1 ? `${lbIndex + 1} / ${lbList.length}` : "点击空白处或 ✕ 关闭";
+    lbPrev.classList.toggle("hidden", lbList.length <= 1);
+    lbNext.classList.toggle("hidden", lbList.length <= 1);
+  }
+  function openLightbox(list, idx) {
+    lbList = list;
+    lbIndex = idx || 0;
+    renderLightbox();
+    lightbox.classList.add("open");
+  }
+  function closeLightbox() {
+    lightbox.classList.remove("open");
+    lbImg.src = "";
+  }
+  if (updatesList && lightbox) {
+    updatesList.addEventListener("click", (e) => {
+      const img = e.target.closest("img[data-lb-item]");
+      if (!img) return;
+      const it = (updatesList._items || [])[Number(img.dataset.lbItem)];
+      const imgs = it && Array.isArray(it.images) ? it.images.slice(0, 9) : [img.src];
+      openLightbox(imgs, Number(img.dataset.lbIdx) || 0);
+    });
+    lbClose.addEventListener("click", closeLightbox);
+    lbPrev.addEventListener("click", (e) => { e.stopPropagation(); lbIndex = (lbIndex - 1 + lbList.length) % lbList.length; renderLightbox(); });
+    lbNext.addEventListener("click", (e) => { e.stopPropagation(); lbIndex = (lbIndex + 1) % lbList.length; renderLightbox(); });
+    lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
+    document.addEventListener("keydown", (e) => {
+      if (!lightbox.classList.contains("open")) return;
+      if (e.key === "Escape") closeLightbox();
+      else if (e.key === "ArrowLeft" && lbList.length > 1) { lbIndex = (lbIndex - 1 + lbList.length) % lbList.length; renderLightbox(); }
+      else if (e.key === "ArrowRight" && lbList.length > 1) { lbIndex = (lbIndex + 1) % lbList.length; renderLightbox(); }
+    });
+  }
 
   // --- 6. 生平（维基百科词条缓存） ---
   const bioMeta = document.getElementById("bioMeta");

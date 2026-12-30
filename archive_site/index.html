@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>李志数字档案馆 · @libimusic</title>
+  <meta name="description" content="纯静态李志音乐数字档案馆：唱片编年史、歌词全文检索、同歌多版本对比、历年跨年影像时间轴、歌词金句卡片生成器与乐迷测验。" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-title">李志数字档案馆</span>
+        <span class="brand-sub">2004 — 2025 · @libimusic</span>
+      </div>
+      <nav class="nav-tabs" aria-label="主导航">
+        <button class="tab-btn active" data-tab="archive">📚 档案馆</button>
+        <button class="tab-btn" data-tab="timeline">🎆 跨年与影像</button>
+        <button class="tab-btn" data-tab="updates">📢 动态</button>
+        <button class="tab-btn" data-tab="card">🎴 歌词卡片</button>
+        <button class="tab-btn" data-tab="quiz">🎯 乐迷测验</button>
+        <button class="icon-btn" id="themeToggle" title="切换日夜模式">🌙</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- 1. 档案馆 -->
+    <section id="view-archive" class="view active">
+      <div class="hero">
+        <div>
+          <h1>唱片编年史与歌词索引</h1>
+          <p>纯静态检索站 · 不托管音视频流 · 每首歌可一键直达 Telegram 频道收听</p>
+        </div>
+        <div class="hero-actions">
+          <button class="btn" id="randomSongBtn">🎲 随机抽一首</button>
+          <a class="btn btn-primary" href="https://t.me/libimusic" target="_blank" rel="noopener">前往 @libimusic 频道</a>
+        </div>
+      </div>
+
+      <div class="stats-strip" id="statsStrip"></div>
+
+      <div class="toolbar">
+        <div class="search-row">
+          <input id="searchInput" class="search-input" type="search" placeholder="搜索歌名、专辑、拼音首字母，或任意一句歌词…" />
+          <button class="btn" id="clearSearchBtn" style="display:none;">清空</button>
+        </div>
+        <div class="chips" id="catChips">
+          <button class="chip active" data-cat="all">全部唱片</button>
+          <button class="chip" data-cat="studio">💿 录音室全集</button>
+          <button class="chip" data-cat="live">🎸 官方现场</button>
+          <button class="chip" data-cat="japan">🇯🇵 日本唱片与现场</button>
+          <button class="chip" data-cat="bootleg">🗂️ 民间现场与合辑</button>
+        </div>
+      </div>
+
+      <div id="searchResultsWrap" style="display:none;">
+        <div class="section-bar">
+          <h2 id="searchResultTitle">检索结果</h2>
+          <span class="muted" id="searchResultCount"></span>
+        </div>
+        <div id="searchResults" class="list-box"></div>
+      </div>
+
+      <div id="albumSection">
+        <div class="section-bar">
+          <h2>按年份编排</h2>
+          <span class="muted" id="albumCountText">点击任意唱片查看曲目、歌词与直达链接</span>
+        </div>
+        <div class="album-grid" id="albumGrid"></div>
+      </div>
+    </section>
+
+    <!-- 2. 跨年与影像时间轴 -->
+    <section id="view-timeline" class="view">
+      <div class="hero">
+        <div>
+          <h1>跨年现场与影像时间轴</h1>
+          <p>收录历年跨年与演唱会实况、叁叁肆巡演纪录片、夜话对谈与经典单曲影像</p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://t.me/libi_music_bot" target="_blank" rel="noopener">打开 @libi_music_bot</a>
+        </div>
+      </div>
+
+      <div class="chips" id="videoChips" style="margin-bottom:18px;"></div>
+
+      <div class="section-bar">
+        <h2 id="videoSectionTitle">历年影像归档</h2>
+        <span class="muted" id="videoCountText"></span>
+      </div>
+      <div class="timeline" id="videoTimeline"></div>
+    </section>
+
+    <!-- 2.5 即刻动态归档 -->
+    <section id="view-updates" class="view">
+      <div class="hero">
+        <div>
+          <h1>最新动态</h1>
+          <p>通过云端定时任务同步公开动态到 <code>updates.json</code>，不占用任何本地设备资源</p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" id="jikeProfileBtn" href="https://m.okjike.com/users/5284BC48-B604-455B-A52B-BC148AAFE9F4" target="_blank" rel="noopener">前往即刻主页</a>
+        </div>
+      </div>
+
+      <div class="section-bar">
+        <h2>动态时间线</h2>
+        <span class="muted" id="updatesMeta">正在读取 updates.json…</span>
+      </div>
+      <div id="updatesList" class="updates-list"></div>
+    </section>
+
+    <!-- 3. 歌词金句卡片生成器 -->
+    <section id="view-card" class="view">
+      <div class="hero">
+        <div>
+          <h1>歌词金句卡片生成器</h1>
+          <p>纯前端 Canvas 渲染 · 零流量消耗 · 一键导出高清 PNG 分享</p>
+        </div>
+        <div class="hero-actions">
+          <button class="btn" id="cardRandomBtn">🎲 随机抽一句</button>
+          <button class="btn btn-primary" id="downloadCardBtn">⬇️ 下载高清卡片</button>
+        </div>
+      </div>
+
+      <div class="card-lab">
+        <div class="panel">
+          <div class="field">
+            <label for="cardSongSearch">1. 搜索并选择曲目（487 首含歌词）</label>
+            <input type="text" id="cardSongSearch" placeholder="输入歌名或专辑筛选…" />
+            <div class="suggest-list" id="cardSuggest"></div>
+          </div>
+
+          <div class="field" id="lyricPickerWrap" style="display:none;">
+            <label>快速点选歌词行（最多推荐 6 行）</label>
+            <div class="lyric-picker" id="lyricPicker"></div>
+          </div>
+
+          <div class="field">
+            <label for="cardText">2. 卡片歌词（可自由编辑排版）</label>
+            <textarea id="cardText" placeholder="在这里输入或点选想印在卡片上的歌词…"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="cardTitleInput">3. 歌名与出处</label>
+            <input type="text" id="cardTitleInput" placeholder="歌名" style="margin-bottom:6px;" />
+            <input type="text" id="cardMetaInput" placeholder="专辑 · 年份" />
+          </div>
+
+          <div class="field" style="margin-bottom:0;">
+            <label>4. 纸张与配色主题</label>
+            <div class="theme-swatches" id="cardThemes">
+              <button class="swatch active" data-theme="paper" style="background:#f5f0e6;color:#222;">暖米纸</button>
+              <button class="swatch" data-theme="vinyl" style="background:#1c1b19;color:#eee;">暗夜黑胶</button>
+              <button class="swatch" data-theme="moss" style="background:#26302a;color:#e9efe9;">青苔旧书</button>
+              <button class="swatch" data-theme="rain" style="background:#dde2e6;color:#1f272e;">南京阴雨</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="canvas-wrap">
+            <canvas id="cardCanvas" width="900" height="1200"></canvas>
+          </div>
+          <p class="muted" style="text-align:center;margin:10px 0 0;">导出分辨率 900×1200 PNG · 右下角附微小水印 @libimusic</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 乐迷记忆测验 -->
+    <section id="view-quiz" class="view">
+      <div class="hero">
+        <div>
+          <h1>测测你是几级李志乐迷</h1>
+          <p>随机从曲库生成 10 题（看歌词猜歌名 / 猜专辑 / 猜年份）· 不含群验证原题</p>
+        </div>
+      </div>
+
+      <div class="quiz-box" id="quizBox"></div>
+    </section>
+
+    <footer class="site-footer">
+      <span>数据来源：公开曲库编目 · 仅供乐迷检索与交流</span>
+      <span>频道 <a href="https://t.me/libimusic" target="_blank" rel="noopener" style="color:var(--accent);">@libimusic</a> · 机器人 <a href="https://t.me/libi_music_bot" target="_blank" rel="noopener" style="color:var(--accent);">@libi_music_bot</a></span>
+    </footer>
+  </main>
+
+  <!-- 唱片详情 / 多版本对比弹窗 -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h3 id="modalTitle"></h3>
+          <div class="muted" id="modalSub"></div>
+        </div>
+        <button class="icon-btn" id="modalClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-desc" id="modalDesc" style="display:none;"></div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

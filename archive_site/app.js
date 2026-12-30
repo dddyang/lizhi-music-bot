@@ -708,6 +708,10 @@
   }
   function closeLightbox() {
     lightbox.classList.remove("open");
+    lightbox.style.background = "";
+    lbImg.style.transition = "";
+    lbImg.style.transform = "";
+    lbImg.style.opacity = "";
     lbImg.src = "";
   }
   if (updatesList && lightbox) {
@@ -722,6 +726,46 @@
     lbPrev.addEventListener("click", (e) => { e.stopPropagation(); lbIndex = (lbIndex - 1 + lbList.length) % lbList.length; renderLightbox(); });
     lbNext.addEventListener("click", (e) => { e.stopPropagation(); lbIndex = (lbIndex + 1) % lbList.length; renderLightbox(); });
     lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
+
+    // 手机手势：下滑跟手关闭 + 多图左右滑切换
+    let tsX = 0, tsY = 0, dX = 0, dY = 0, tracking = false;
+    lightbox.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      tracking = true;
+      tsX = e.touches[0].clientX;
+      tsY = e.touches[0].clientY;
+      dX = 0;
+      dY = 0;
+      lbImg.style.transition = "none";
+    }, { passive: true });
+    lightbox.addEventListener("touchmove", (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      dX = e.touches[0].clientX - tsX;
+      dY = e.touches[0].clientY - tsY;
+      if (dY > 0 && Math.abs(dY) > Math.abs(dX)) {
+        e.preventDefault();
+        const ratio = Math.min(1, dY / 280);
+        lbImg.style.transform = `translateY(${dY}px) scale(${1 - ratio * 0.16})`;
+        lbImg.style.opacity = String(1 - ratio * 0.35);
+        lightbox.style.background = `rgba(12, 12, 12, ${(0.92 * (1 - ratio * 0.7)).toFixed(2)})`;
+      }
+    }, { passive: false });
+    lightbox.addEventListener("touchend", () => {
+      if (!tracking) return;
+      tracking = false;
+      if (dY > 90 && Math.abs(dY) > Math.abs(dX)) {
+        closeLightbox();
+        return;
+      }
+      if (lbList.length > 1 && Math.abs(dX) > 60 && Math.abs(dX) > Math.abs(dY)) {
+        lbIndex = dX < 0 ? (lbIndex + 1) % lbList.length : (lbIndex - 1 + lbList.length) % lbList.length;
+        renderLightbox();
+      }
+      lbImg.style.transition = "transform 0.18s ease, opacity 0.18s ease";
+      lbImg.style.transform = "";
+      lbImg.style.opacity = "";
+      lightbox.style.background = "";
+    });
     document.addEventListener("keydown", (e) => {
       if (!lightbox.classList.contains("open")) return;
       if (e.key === "Escape") closeLightbox();

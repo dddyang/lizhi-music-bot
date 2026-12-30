@@ -602,6 +602,43 @@ body.dark .opt-btn.wrong { background: #3d1f1d; color: #f5aba4; border-color: #b
   border: 1px solid var(--line);
 }
 
+/* Bio article */
+.bio-article {
+  padding: 22px 26px;
+  line-height: 1.85;
+}
+.bio-article p {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.bio-summary {
+  padding: 14px 16px;
+  background: var(--bg);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+.bio-h2 {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  margin: 24px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.bio-h3 {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  margin: 18px 0 8px;
+  color: var(--accent);
+}
+.bio-footer {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
 /* Empty & Footer */
 .empty {
   text-align: center;

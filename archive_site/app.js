@@ -678,4 +678,44 @@
     }
   }
   loadUpdates();
+
+  // --- 6. 生平（维基百科词条缓存） ---
+  const bioMeta = document.getElementById("bioMeta");
+  const bioSourceLink = document.getElementById("bioSourceLink");
+  const bioToc = document.getElementById("bioToc");
+  const bioContent = document.getElementById("bioContent");
+
+  async function loadBio() {
+    if (!bioContent) return;
+    try {
+      const resp = await fetch("bio.json", { cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      if (data.url && bioSourceLink) bioSourceLink.href = data.url;
+      if (bioMeta) {
+        bioMeta.textContent = `来源：${data.source || "维基百科"}（${data.license || "CC BY-SA 4.0"}）${data.updated_at ? ` · 归档日期 ${data.updated_at}` : ""}`;
+      }
+      const sections = Array.isArray(data.sections) ? data.sections : [];
+      const h2List = sections.map((s, i) => ({ s, id: `bio-sec-${i}` })).filter((x) => x.s.level === 2);
+      if (bioToc) {
+        bioToc.innerHTML = h2List.map((x) => `<a class="chip" href="#${x.id}">${escapeHtml(x.s.heading)}</a>`).join("");
+      }
+      let htmlOut = "";
+      if (Array.isArray(data.summary) && data.summary.length) {
+        htmlOut += `<div class="bio-summary">${data.summary.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}</div>`;
+      }
+      sections.forEach((s, i) => {
+        const cls = s.level === 2 ? "bio-h2" : "bio-h3";
+        htmlOut += `<h${s.level} id="bio-sec-${i}" class="${cls}">${escapeHtml(s.heading)}</h${s.level}>`;
+        if (Array.isArray(s.paragraphs)) {
+          htmlOut += s.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("");
+        }
+      });
+      htmlOut += `<div class="bio-footer">内容整理自 <a href="${escapeHtml(data.url || "https://zh.wikipedia.org/wiki/%E6%9D%8E%E5%BF%97")}" target="_blank" rel="noopener" style="color:var(--accent);">中文维基百科「${escapeHtml(data.title || "李志")}」词条</a>，遵循 ${escapeHtml(data.license || "CC BY-SA 4.0")} 许可协议。</div>`;
+      bioContent.innerHTML = htmlOut;
+    } catch (err) {
+      bioContent.innerHTML = `<div class="empty">暂无法加载生平文件 <code>bio.json</code>。</div>`;
+    }
+  }
+  loadBio();
 })();

@@ -18,6 +18,7 @@
         <button class="tab-btn active" data-tab="updates">📢 动态</button>
         <button class="tab-btn" data-tab="archive">📚 档案馆</button>
         <button class="tab-btn" data-tab="timeline">🎆 跨年与影像</button>
+        <button class="tab-btn" data-tab="bio">📖 生平</button>
         <button class="tab-btn" data-tab="card">🎴 歌词卡片</button>
         <button class="tab-btn" data-tab="quiz">🎯 乐迷测验</button>
         <button class="icon-btn" id="themeToggle" title="切换日夜模式">🌙</button>
@@ -109,6 +110,22 @@
         <span class="muted" id="updatesMeta">正在读取 updates.json…</span>
       </div>
       <div id="updatesList" class="updates-list"></div>
+    </section>
+
+    <!-- 2.8 维基百科生平 -->
+    <section id="view-bio" class="view">
+      <div class="hero">
+        <div>
+          <h1>李志生平</h1>
+          <p id="bioMeta">来源：维基百科（CC BY-SA 4.0）</p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" id="bioSourceLink" href="https://zh.wikipedia.org/wiki/%E6%9D%8E%E5%BF%97" target="_blank" rel="noopener">查看维基百科原文 ↗</a>
+        </div>
+      </div>
+
+      <div id="bioToc" class="chips" style="margin-bottom:16px;"></div>
+      <article id="bioContent" class="panel bio-article"></article>
     </section>
 
     <!-- 3. 歌词金句卡片生成器 -->

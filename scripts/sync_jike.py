@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
+from email.utils import parsedate_to_datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_PATH = os.path.join(ROOT, "archive_site", "updates.json")
@@ -45,6 +46,27 @@ def strip_html(text: str) -> str:
     return "\n".join(out).strip()
 
 
+def fmt_beijing(date_str: str) -> str:
+    if not date_str:
+        return ""
+    s = date_str.strip()
+    if re.match(r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}", s):
+        return s[:16]
+    try:
+        dt = parsedate_to_datetime(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(CN_TZ).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        try:
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(CN_TZ).strftime("%Y-%m-%d %H:%M")
+        except Exception:
+            return s
+
+
 def extract_images(raw_html: str) -> list:
     if not raw_html:
         return []
@@ -68,7 +90,7 @@ def parse_feed(xml_bytes: bytes) -> list:
                 continue
             items.append({
                 "id": guid or link,
-                "date": pub,
+                "date": fmt_beijing(pub),
                 "text": text[:MAX_TEXT_LEN],
                 "images": extract_images(desc),
                 "link": link or DEFAULT_PROFILE,
@@ -88,7 +110,7 @@ def parse_feed(xml_bytes: bytes) -> list:
             continue
         items.append({
             "id": entry_id or link,
-            "date": pub,
+            "date": fmt_beijing(pub),
             "text": text[:MAX_TEXT_LEN],
             "images": extract_images(content),
             "link": link or DEFAULT_PROFILE,

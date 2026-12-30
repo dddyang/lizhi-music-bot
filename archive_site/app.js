@@ -639,6 +639,16 @@
   const updatesList = document.getElementById("updatesList");
   const jikeProfileBtn = document.getElementById("jikeProfileBtn");
 
+  function fmtBeijingTime(str) {
+    if (!str) return "最新";
+    if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(str)) return str.slice(0, 16);
+    const d = new Date(str);
+    if (Number.isNaN(d.getTime())) return str;
+    const bj = new Date(d.getTime() + 8 * 3600 * 1000);
+    const p = (n) => String(n).padStart(2, "0");
+    return `${bj.getUTCFullYear()}-${p(bj.getUTCMonth() + 1)}-${p(bj.getUTCDate())} ${p(bj.getUTCHours())}:${p(bj.getUTCMinutes())}`;
+  }
+
   async function loadUpdates() {
     if (!updatesList) return;
     try {
@@ -655,7 +665,7 @@
       updatesList.innerHTML = items.map((it) => `
         <article class="update-card">
           <div class="update-head">
-            <span>${escapeHtml(it.date || "最新")}</span>
+            <span>${escapeHtml(fmtBeijingTime(it.date))}</span>
             ${it.link ? `<a href="${escapeHtml(it.link)}" target="_blank" rel="noopener" style="color:var(--accent);">查看原文 ↗</a>` : ""}
           </div>
           <div class="update-text">${escapeHtml(it.text || "")}</div>

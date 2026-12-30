@@ -765,7 +765,7 @@
       htmlOut += `<div class="bio-footer">内容整理自 <a href="${escapeHtml(data.url || "https://zh.wikipedia.org/wiki/%E6%9D%8E%E5%BF%97")}" target="_blank" rel="noopener" style="color:var(--accent);">中文维基百科「${escapeHtml(data.title || "李志")}」词条</a>，遵循 ${escapeHtml(data.license || "CC BY-SA 4.0")} 许可协议。</div>`;
       bioContent.innerHTML = htmlOut;
     } catch (err) {
-      bioContent.innerHTML = `<div class="empty">暂无法加载生平文件 <code>bio.json</code>。</div>`;
+      bioContent.innerHTML = `<div class="empty">暂无法加载简介文件 <code>bio.json</code>。</div>`;
     }
   }
   loadBio();

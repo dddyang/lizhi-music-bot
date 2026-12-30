@@ -1,0 +1,37 @@
+name: Sync Wikipedia Bio
+
+on:
+  schedule:
+    # 每月 1 号北京时间 12:23 自动检查更新（UTC 04:23）
+    - cron: "23 4 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch Wikipedia bio
+        run: python scripts/sync_bio.py
+
+      - name: Commit bio if changed
+        run: |
+          if git diff --quiet archive_site/bio.json; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add archive_site/bio.json
+          git commit -m "chore(archive): sync Wikipedia biography"
+          git push

@@ -880,6 +880,65 @@
   const bioToc = document.getElementById("bioToc");
   const bioContent = document.getElementById("bioContent");
 
+  const bioExtras = document.getElementById("bioExtras");
+
+  async function loadBioExtras() {
+    if (!bioExtras) return;
+    try {
+      const resp = await fetch("extras.json", { cache: "no-store" });
+      if (!resp.ok) return;
+      const ex = await resp.json();
+      const books = Array.isArray(ex.books) ? ex.books : [];
+      const rights = Array.isArray(ex.rights_timeline) ? ex.rights_timeline : [];
+      const arts = Array.isArray(ex.articles) ? ex.articles : [];
+
+      bioExtras.innerHTML = `
+        <div id="bio-ext-books" class="extra-card">
+          <h2>书目与纸质发行物</h2>
+          ${books.map((b) => `
+            <div class="extra-item">
+              <div class="extra-top">
+                <span class="extra-title">${escapeHtml(b.title)}</span>
+                <span class="badge">${escapeHtml(b.year)} · ${escapeHtml(b.tag)}</span>
+              </div>
+              <div class="extra-desc">${escapeHtml(b.desc)}</div>
+            </div>
+          `).join("")}
+        </div>
+        <div id="bio-ext-rights" class="extra-card">
+          <h2>著作权维权时间线</h2>
+          <div class="extra-tl">
+            ${rights.map((r) => `
+              <div class="extra-tl-item">
+                <div class="extra-tl-date">${escapeHtml(r.date)}</div>
+                <div class="extra-desc">${escapeHtml(r.text)}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+        <div id="bio-ext-articles" class="extra-card">
+          <h2>代表性文字与公开报道</h2>
+          ${arts.map((a) => `
+            <div class="extra-item">
+              <div class="extra-top">
+                <span class="extra-title">${escapeHtml(a.title)}</span>
+                <span class="badge">${escapeHtml(a.year)} · ${escapeHtml(a.source)}</span>
+              </div>
+              <div class="extra-desc">${escapeHtml(a.desc)}${a.tab ? ` <button class="btn btn-sm" data-jump-tab="${escapeHtml(a.tab)}" style="margin-left:6px;">去浏览 →</button>` : ""}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+      bioExtras.addEventListener("click", (e) => {
+        const jb = e.target.closest("button[data-jump-tab]");
+        if (jb) {
+          switchTab(jb.dataset.jumpTab);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      });
+    } catch {}
+  }
+
   async function loadBio() {
     if (!bioContent) return;
     try {
@@ -893,7 +952,10 @@
       const sections = Array.isArray(data.sections) ? data.sections : [];
       const h2List = sections.map((s, i) => ({ s, id: `bio-sec-${i}` })).filter((x) => x.s.level === 2);
       if (bioToc) {
-        bioToc.innerHTML = h2List.map((x) => `<a class="chip" href="#${x.id}">${escapeHtml(x.s.heading)}</a>`).join("");
+        bioToc.innerHTML = h2List.map((x) => `<a class="chip" href="#${x.id}">${escapeHtml(x.s.heading)}</a>`).join("")
+          + `<a class="chip" href="#bio-ext-books">书目清单</a>`
+          + `<a class="chip" href="#bio-ext-rights">维权时间线</a>`
+          + `<a class="chip" href="#bio-ext-articles">报道与长文</a>`;
       }
       let htmlOut = "";
       if (Array.isArray(data.summary) && data.summary.length) {
@@ -903,7 +965,7 @@
         const cls = s.level === 2 ? "bio-h2" : "bio-h3";
         htmlOut += `<h${s.level} id="bio-sec-${i}" class="${cls}">${escapeHtml(s.heading)}</h${s.level}>`;
         if (Array.isArray(s.paragraphs)) {
-          htmlOut += s.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("");
+          htmlOut += s.paragraphs.filter((p) => !/^=+$/.test(p.trim())).map((p) => `<p>${escapeHtml(p)}</p>`).join("");
         }
       });
       htmlOut += `<div class="bio-footer">内容整理自 <a href="${escapeHtml(data.url || "https://zh.wikipedia.org/wiki/%E6%9D%8E%E5%BF%97")}" target="_blank" rel="noopener" style="color:var(--accent);">中文维基百科「${escapeHtml(data.title || "李志")}」词条</a>，遵循 ${escapeHtml(data.license || "CC BY-SA 4.0")} 许可协议。</div>`;
@@ -913,4 +975,5 @@
     }
   }
   loadBio();
+  loadBioExtras();
 })();

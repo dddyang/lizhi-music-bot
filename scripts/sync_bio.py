@@ -32,7 +32,11 @@ def parse_sections(extract: str):
         i += 3
         if heading in SKIP_SECTIONS:
             continue
-        paras = [p.strip() for p in re.split(r"\n+", body) if p.strip()]
+        paras = [
+            p.strip()
+            for p in re.split(r"\n+", body)
+            if p.strip() and not re.fullmatch(r"=+", p.strip())
+        ]
         sections.append({"level": level, "heading": heading, "paragraphs": paras})
 
     filtered = []

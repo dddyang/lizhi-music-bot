@@ -619,6 +619,26 @@ body.dark .opt-btn.wrong { background: #3d1f1d; color: #f5aba4; border-color: #b
   display: block;
 }
 
+/* Pagination */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+.pager-info {
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  padding: 0 6px;
+}
+.pager .btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 /* Lightbox */
 .lightbox {
   position: fixed;

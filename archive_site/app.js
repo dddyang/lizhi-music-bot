@@ -693,6 +693,67 @@
     return `${bj.getUTCFullYear()}-${p(bj.getUTCMonth() + 1)}-${p(bj.getUTCDate())} ${p(bj.getUTCHours())}:${p(bj.getUTCMinutes())}`;
   }
 
+  const UPDATES_PER_PAGE = 10;
+  let updatesAllItems = [];
+  let updatesPage = 1;
+  let updatesSyncedAt = "";
+
+  function renderUpdatesPage(scrollTop = false) {
+    if (!updatesList) return;
+    const total = updatesAllItems.length;
+    if (!total) {
+      updatesMeta.textContent = updatesSyncedAt ? `上次同步：${updatesSyncedAt} · 共 0 条` : "共 0 条";
+      updatesList.innerHTML = `<div class="empty">暂无已同步动态。<br/>配置可用的 RSSHub 源（GitHub Secret: <code>JIKE_RSS_URL</code>）后，定时任务会自动更新此处；也可先点击右上角前往即刻主页查看。</div>`;
+      return;
+    }
+    const totalPages = Math.max(1, Math.ceil(total / UPDATES_PER_PAGE));
+    updatesPage = Math.min(Math.max(1, updatesPage), totalPages);
+    const start = (updatesPage - 1) * UPDATES_PER_PAGE;
+    const pageItems = updatesAllItems.slice(start, start + UPDATES_PER_PAGE);
+
+    updatesMeta.textContent = `${updatesSyncedAt ? `上次同步：${updatesSyncedAt} · ` : ""}第 ${updatesPage}/${totalPages} 页 · 共 ${total} 条`;
+    const cardsHtml = pageItems.map((it, itemIdx) => `
+      <article class="update-card">
+        <div class="update-head">
+          <span>${escapeHtml(fmtBeijingTime(it.date))}</span>
+          ${it.link ? `<a href="${escapeHtml(it.link)}" target="_blank" rel="noopener" style="color:var(--accent);">查看原文 ↗</a>` : ""}
+        </div>
+        <div class="update-text">${escapeHtml(it.text || "")}</div>
+        ${Array.isArray(it.images) && it.images.length ? `<div class="update-imgs">${it.images.slice(0, 9).map((src, imgIdx) => `<img src="${escapeHtml(src)}" alt="动态配图" loading="lazy" data-lb-item="${itemIdx}" data-lb-idx="${imgIdx}" />`).join("")}</div>` : ""}
+      </article>
+    `).join("");
+
+    const pagerHtml = totalPages > 1 ? `
+      <div class="pager" aria-label="动态分页">
+        <button class="btn btn-sm" data-pg="1" ${updatesPage <= 1 ? "disabled" : ""}>首页</button>
+        <button class="btn btn-sm" data-pg="${updatesPage - 1}" ${updatesPage <= 1 ? "disabled" : ""}>‹ 上一页</button>
+        <span class="pager-info">${updatesPage} / ${totalPages}</span>
+        <button class="btn btn-sm" data-pg="${updatesPage + 1}" ${updatesPage >= totalPages ? "disabled" : ""}>下一页 ›</button>
+        <button class="btn btn-sm" data-pg="${totalPages}" ${updatesPage >= totalPages ? "disabled" : ""}>末页</button>
+      </div>
+    ` : "";
+
+    updatesList.innerHTML = cardsHtml + pagerHtml;
+    updatesList._items = pageItems;
+    if (scrollTop) {
+      const sec = document.getElementById("view-updates");
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      else window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  if (updatesList) {
+    updatesList.addEventListener("click", (e) => {
+      const pgBtn = e.target.closest("button[data-pg]");
+      if (!pgBtn || pgBtn.disabled) return;
+      const target = Number(pgBtn.dataset.pg);
+      if (target && target !== updatesPage) {
+        updatesPage = target;
+        renderUpdatesPage(true);
+      }
+    });
+  }
+
   async function loadUpdates() {
     if (!updatesList) return;
     try {
@@ -700,23 +761,10 @@
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       if (data.profile_url && jikeProfileBtn) jikeProfileBtn.href = data.profile_url;
-      const items = Array.isArray(data.items) ? data.items : [];
-      updatesMeta.textContent = data.updated_at ? `上次同步：${data.updated_at} · 共 ${items.length} 条` : `共 ${items.length} 条`;
-      if (!items.length) {
-        updatesList.innerHTML = `<div class="empty">暂无已同步动态。<br/>配置可用的 RSSHub 源（GitHub Secret: <code>JIKE_RSS_URL</code>）后，定时任务会自动更新此处；也可先点击右上角前往即刻主页查看。</div>`;
-        return;
-      }
-      updatesList.innerHTML = items.map((it, itemIdx) => `
-        <article class="update-card">
-          <div class="update-head">
-            <span>${escapeHtml(fmtBeijingTime(it.date))}</span>
-            ${it.link ? `<a href="${escapeHtml(it.link)}" target="_blank" rel="noopener" style="color:var(--accent);">查看原文 ↗</a>` : ""}
-          </div>
-          <div class="update-text">${escapeHtml(it.text || "")}</div>
-          ${Array.isArray(it.images) && it.images.length ? `<div class="update-imgs">${it.images.slice(0, 9).map((src, imgIdx) => `<img src="${escapeHtml(src)}" alt="动态配图" loading="lazy" data-lb-item="${itemIdx}" data-lb-idx="${imgIdx}" />`).join("")}</div>` : ""}
-        </article>
-      `).join("");
-      updatesList._items = items;
+      updatesAllItems = Array.isArray(data.items) ? data.items : [];
+      updatesSyncedAt = data.updated_at || "";
+      updatesPage = 1;
+      renderUpdatesPage(false);
     } catch (err) {
       updatesMeta.textContent = "暂未读取到动态文件";
       updatesList.innerHTML = `<div class="empty">当前环境暂无法加载 <code>updates.json</code>，请部署到 Cloudflare Pages 或通过本地服务访问。</div>`;
